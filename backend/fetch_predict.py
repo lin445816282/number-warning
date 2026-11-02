@@ -13,32 +13,29 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE, "data", "number_warning.db")
 CDP_HTTP = "http://172.23.128.1:9224"
 RESTART_PS1 = r"C:\Temp\restart_cdp_nw.ps1"
+# 后端后台启动时 PATH 丢失 Windows system32，powershell.exe 不在 PATH 会 FileNotFoundError，
+# 统一用绝对路径调用，避免「9224 不通」假失败。
+PS_EXE = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
 
 
-def ensure_cdp(timeout=3):
-    """确保 CDP Edge 实例存活：9224 不通则拉起独立实例（幂等）。返回 True/False。"""
+def ensure_cdp(timeout=60):
+    """确保 CDP Edge 实例存活：调用 Windows 侧 PowerShell 脚本检查/启动（直连 127.0.0.1:9222）。
+
+    注意：Edge 新版本（≥111）强制 remote-debugging 只监听 127.0.0.1（忽略
+    --remote-debugging-address=0.0.0.0），从 WSL 跨网络访问 172.23.128.1:9224 会
+    超时（portproxy 转发后 Host/源 IP 校验挂起）。所以统一走 PowerShell 脚本在
+    Windows 本机访问 127.0.0.1:9222，稳定可靠。返回 True/False。
+    """
     try:
-        urllib.request.urlopen(CDP_HTTP + "/json/version", timeout=timeout)
-        return True
-    except Exception:
-        pass
-    # 拉起独立 CDP 实例（不 taskkill，9222 已监听则脚本内跳过）
-    try:
-        subprocess.run(
-            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+        r = subprocess.run(
+            [PS_EXE, "-NoProfile", "-ExecutionPolicy", "Bypass",
              "-File", RESTART_PS1],
-            capture_output=True, timeout=60,
+            capture_output=True, timeout=timeout,
         )
+        out = (r.stdout or b"").decode(errors="replace") + (r.stderr or b"").decode(errors="replace")
+        return "CDP_OK" in out or "CDP_ALREADY_RUNNING" in out
     except Exception:
-        pass
-    # 等 Edge 就绪（最多 ~14 秒）
-    for _ in range(7):
-        try:
-            urllib.request.urlopen(CDP_HTTP + "/json/version", timeout=3)
-            return True
-        except Exception:
-            time.sleep(2)
-    return False
+        return False
 
 
 def close_cdp():
@@ -310,6 +307,14 @@ def parse_jinsuan(text, t):
     m = re.search(rf'{t}期平特一肖〖([鼠牛虎兔龙蛇马羊猴鸡狗猪])', text)
     if m:
         f['jinsuan_zodiac1'] = f.get('jinsuan_zodiac1') or m.group(1)
+    # 五期规律③码：'290期-295期三码【02 15 28】'（多组，展开填入 X~Y 每一期）
+    wuqi = []
+    for m in re.finditer(r'(\d+)期\s*-\s*(\d+)期\s*三码\s*【([\d\s.]+)】', text):
+        codes = extract_codes(m.group(3))
+        if codes:
+            wuqi.append((int(m.group(1)), int(m.group(2)), codes))
+    if wuqi:
+        f['_wuqi_ranges'] = wuqi
     return f
 
 
@@ -691,6 +696,551 @@ def parse_daying(text, t):
     return f
 
 
+def cangbao_target_period(text):
+    """藏宝站目标期：核心栏目（单双中特/藏宝一肖/主力推荐/重点防护/家野中特/规律四尾）的期号最大值。
+    不用全局 X期:（会误采到 280期 等占位杂栏目）。"""
+    nums = [int(n) for n in re.findall(r'(\d+)期[:：](?:单双中特|藏宝一肖|主力推荐|重点防护|家野中特|规律四尾)', text)]
+    return max(nums) if nums else 0
+
+
+def parse_sijiu(text, t):
+    """四九站（0149 导航系统，与中特站同款）：牛逼双波 / 六肖六码 / 四肖四码 / 二肖二码 /
+    平特一肖 / 单双中特 / 家野出特 / 大数小数 / 三头爆特 / 最准八肖 / 五尾10码 /
+    每周必开 / 本周八码 / 五期必出特码 / 独家20码。"""
+    f = {}
+    Z = ZODIACS
+    # 牛逼双波
+    m = re.search(rf'{t}期牛逼双波【(红波|蓝波|绿波)(红波|蓝波|绿波)】', text)
+    if m:
+        f['sijiu_wave1'] = WAVES.get(m.group(1), '')
+        f['sijiu_wave2'] = WAVES.get(m.group(2), '')
+    # 六肖六码
+    m = re.search(rf'{t}期6肖[:：]([{Z}]+)\s*⑥码([\d.]+)', text)
+    if m and not is_placeholder(m.group(1)):
+        f['sijiu_zodiac6'] = m.group(1)
+        c = extract_codes(m.group(2))
+        if c:
+            f['sijiu_codes6'] = c
+    # 四肖四码
+    m = re.search(rf'{t}期4肖[:：]([{Z}]+)\s*④码([\d.]+)', text)
+    if m and not is_placeholder(m.group(1)):
+        f['sijiu_zodiac4'] = m.group(1)
+        c = extract_codes(m.group(2))
+        if c:
+            f['sijiu_codes4'] = c
+    # 二肖二码
+    m = re.search(rf'{t}期2肖[:：]([{Z}]+)\s*②码([\d.]+)', text)
+    if m and not is_placeholder(m.group(1)):
+        f['sijiu_zodiac2'] = m.group(1)
+        c = extract_codes(m.group(2))
+        if c:
+            f['sijiu_codes2'] = c
+    # 平特一肖：279期【狗狗】
+    m = re.search(rf'{t}期\s*【([{Z}])\1】', text)
+    if m:
+        f['sijiu_pingte1'] = m.group(1)
+    # 单双中特：279期单双中特【双数+龙狗】
+    m = re.search(rf'{t}期单双中特【(单数|双数)', text)
+    if m:
+        f['sijiu_danshuang'] = '单' if m.group(1) == '单数' else '双'
+    # 家野出特：279期家野出特【野兽+马牛】
+    m = re.search(rf'{t}期家野出特【(野兽|家禽)', text)
+    if m:
+        f['sijiu_jiaye'] = '家畜' if m.group(1) == '家禽' else '野兽'
+    # 大数小数：第279期 大数大数大数
+    m = re.search(rf'第{t}期\s*(大数|小数)', text)
+    if m:
+        f['sijiu_size'] = '大' if m.group(1) == '大数' else '小'
+    # 三头爆特：279期三头爆特【2头3头4头】
+    m = re.search(rf'{t}期三头爆特【(\d)头(\d)头(\d)头】', text)
+    if m:
+        f['sijiu_tou3'] = '.'.join([m.group(1), m.group(2), m.group(3)])
+    # 最准八肖：279期【龙兔虎猪狗鸡猴羊】特开
+    m = re.search(rf'{t}期【([{Z}]{{8}})】特开', text)
+    if m:
+        f['sijiu_zodiac8'] = m.group(1)
+    # 五尾10码：279期【1尾2尾6尾7尾8尾】开
+    m = re.search(rf'{t}期【((?:\d尾)+)】开', text)
+    if m:
+        f['sijiu_tail5'] = '.'.join(re.findall(r'\d', m.group(1)))
+    # 每周必开：278期-284期:必开【牛羊】
+    for m in re.finditer(rf'(\d+)期-(\d+)期[:：]必开【([{Z}]+)】', text):
+        x, y = int(m.group(1)), int(m.group(2))
+        if x <= t <= y:
+            f['sijiu_zodiac2_weekly'] = m.group(3)
+            break
+    # 本周八码：278期-284期〖必开八码〗...【...】
+    for m in re.finditer(r'(\d+)期-(\d+)期〖必开八码〗[^\n]*\n【([\d.]+)】', text):
+        x, y = int(m.group(1)), int(m.group(2))
+        if x <= t <= y:
+            c = extract_codes(m.group(3))
+            if c:
+                f['sijiu_codes8'] = c
+                break
+    # 五期必出特码：278-282期 05.06.12...
+    _p = text.find('五期必出特码')
+    if _p >= 0:
+        for m in re.finditer(r'(\d+)-(\d+)期\s*([\d.]+)', text[_p:_p + 3000]):
+            x, y = int(m.group(1)), int(m.group(2))
+            if x <= t <= y:
+                c = extract_codes(m.group(3))
+                if c:
+                    f['sijiu_codes13'] = c
+                    break
+    # 独家20码：279期 03.04...\n27.28...
+    m = re.search(r'独家20码】\n(\d+)期\s*([\d.]+)\n([\d.]+)', text)
+    if m and int(m.group(1)) == t:
+        c = extract_codes(m.group(2) + '.' + m.group(3))
+        if c:
+            f['sijiu_codes20'] = c
+    return f
+
+
+def parse_cangbao(text, t):
+    """藏宝站（49088.com）：单双中特 / 藏宝一肖 / 主力推荐 / 重点防护 /
+    一肖主①码（七五三肖+码）/ 金牌单双王 / 规律四尾 / 期期跟必赢13码 / 家禽野兽 / ③肖五期必出。"""
+    f = {}
+    Z = ZODIACS
+    # 单双中特：279期:单双中特【单数+猪书】
+    m = re.search(rf'{t}期[:：]单双中特【(单数|双数)\+([^】]+)】', text)
+    if m:
+        f['cangbao_danshuang'] = '单' if m.group(1) == '单数' else '双'
+        z = extract_zodiacs(m.group(2))
+        if z:
+            f['cangbao_danshuang_zodiac2'] = z
+    # 藏宝一肖：279期:藏宝一肖【龙27】
+    m = re.search(rf'{t}期[:：]藏宝一肖【([{Z}])\d+】', text)
+    if m:
+        f['cangbao_yixiao1'] = m.group(1)
+    # 主力推荐：279期:主力推荐【猪44】
+    m = re.search(rf'{t}期[:：]主力推荐【[{Z}](\d+)】', text)
+    if m:
+        f['cangbao_zhuli1'] = f"{int(m.group(1)):02d}"
+    # 重点防护：279期:重点防护【鼠07】
+    m = re.search(rf'{t}期[:：]重点防护【[{Z}](\d+)】', text)
+    if m:
+        f['cangbao_zhongdian1'] = f"{int(m.group(1)):02d}"
+    # 一肖主①码：七肖/五肖/三肖（绑定目标期 t，最新期未发则留空，不拿上一期凑数）
+    _seg = ''
+    _mk = list(re.finditer(rf'(\d+)期[:：]精选一肖一码', text))
+    for _i, _m in enumerate(_mk):
+        if int(_m.group(1)) == t:
+            _start = _m.start()
+            _end = _mk[_i + 1].start() if _i + 1 < len(_mk) else len(text)
+            _seg = text[_start:_end]
+            break
+    if _seg:
+        m = re.search(rf'七肖[:：]\s*([{Z}]+)\s*⑦码[:：]\s*([\d.\s]+)', _seg)
+        if m:
+            c = extract_codes(m.group(2))
+            if c and not is_placeholder(m.group(1)):
+                f['cangbao_yixiao_zodiac7'] = m.group(1)
+                f['cangbao_yixiao_codes7'] = c
+        m = re.search(rf'五肖[:：]\s*([{Z}]+)\s*⑤码[:：]\s*([\d.\s]+)', _seg)
+        if m:
+            c = extract_codes(m.group(2))
+            if c and not is_placeholder(m.group(1)):
+                f['cangbao_yixiao_zodiac5'] = m.group(1)
+                f['cangbao_yixiao_codes5'] = c
+        m = re.search(rf'三肖[:：]\s*([{Z}]+)\s*③码[:：]\s*([\d.\s]+)', _seg)
+        if m:
+            c = extract_codes(m.group(2))
+            if c and not is_placeholder(m.group(1)):
+                f['cangbao_yixiao_zodiac3'] = m.group(1)
+                f['cangbao_yixiao_codes3'] = c
+    # 金牌单双王：279期特肖:【金牌单双王】开:？00准 \n 单双王.主4肖【单数鼠龙马狗】
+    m = re.search(rf'{t}期特肖[:：]【金牌单双王】[^\n]*\n单双王\.主4肖【(单数|双数)([{Z}]+)】', text)
+    if m:
+        f['cangbao_jinpai_danshuang'] = '单' if m.group(1) == '单数' else '双'
+        f['cangbao_jinpai_zodiac4'] = m.group(2)
+    # 规律四尾：279期：规律四尾:【3-5-4-0尾】
+    m = re.search(rf'{t}期[:：]规律四尾[:：]【([\d\-]+)尾】', text)
+    if m:
+        f['cangbao_guiwei4'] = '.'.join(re.findall(r'\d', m.group(1)))
+    # 期期跟必赢：276期➠280期48.24.03...
+    for m in re.finditer(r'(\d+)期➠(\d+)期([\d.]+)', text):
+        x, y = int(m.group(1)), int(m.group(2))
+        if x <= t <= y:
+            c = extract_codes(m.group(3))
+            if c:
+                f['cangbao_codes13'] = c
+                break
+    # 家禽野兽：279期:家野中特【家禽+蛇兔】
+    m = re.search(rf'{t}期[:：]家野中特【(家禽|野兽)\+([{Z}]+)】', text)
+    if m:
+        f['cangbao_jiaye'] = '家畜' if m.group(1) == '家禽' else '野兽'
+    # ③肖五期必出：277期➠➠➠281期【鸡虎牛】
+    for m in re.finditer(rf'(\d+)期➠➠➠(\d+)期【([{Z}]+)】', text):
+        x, y = int(m.group(1)), int(m.group(2))
+        if x <= t <= y:
+            f['cangbao_sanxiao3q'] = m.group(3)
+            break
+    return f
+
+
+def dev_target_period(text):
+    """澳刘/金多/计划/澳六/联盟 等 .dev 模板站目标期：'X期' 最大值（占位期如 283/284 会被 period_ceiling 约束回真实期）。"""
+    nums = [int(n) for n in re.findall(r'(\d+)期', text)]
+    return max(nums) if nums else 0
+
+
+# ============================================================
+# 多组汇总3 站点解析器（7 家：澳刘/金多/计划/澳六/联盟/大三/49导航）
+# ============================================================
+def parse_aoliu(text, t):
+    """澳刘站（刘伯温 35909.com，.dev 模板）：七/五/三/二肖码 + 平特一肖 + 单双主三肖 + 大小 + 双波 + 九肖 + 三期必开。"""
+    f = {}
+    Z = ZODIACS
+    # 特码资料区：字段块在 "{t}期; 发布速度快" 之前（文本从旧到新，取 seg 内最后一个匹配 = 目标期）
+    idx = text.find(f'{t}期; 发布速度')
+    if idx < 0:
+        idx = text.find(f'{t}期')
+    seg = text[max(0, idx - 400): idx] if idx >= 0 else text
+    ms = re.findall(rf'七肖[:：]\s*([{Z}]+)\s*⑦码[:：]\s*([\d.]+)', seg)
+    if ms:
+        f['aoliu_zodiac7'] = ms[-1][0]
+        c = extract_codes(ms[-1][1])
+        if c:
+            f['aoliu_codes7'] = c
+    ms = re.findall(rf'五肖[:：]\s*([{Z}]+)\s*⑤码[:：]\s*([\d.]+)', seg)
+    if ms:
+        f['aoliu_zodiac5'] = ms[-1][0]
+        c = extract_codes(ms[-1][1])
+        if c:
+            f['aoliu_codes5'] = c
+    ms = re.findall(rf'三肖[:：]\s*([{Z}]+)\s*③码[:：]\s*([\d.]+)', seg)
+    if ms:
+        f['aoliu_zodiac3'] = ms[-1][0]
+        c = extract_codes(ms[-1][1])
+        if c:
+            f['aoliu_codes3'] = c
+    ms = re.findall(rf'二肖[:：]\s*([{Z}]+)\s*~~.*?②码[:：]\s*([\d.]+)', seg)
+    if ms:
+        f['aoliu_zodiac2'] = ms[-1][0]
+        c = extract_codes(ms[-1][1])
+        if c:
+            f['aoliu_codes2'] = c
+    # 平特一肖：{t}期;平特一肖【鼠鼠鼠】
+    m = re.search(rf'{t}期;平特一肖【([{Z}])\1\1】', text)
+    if m:
+        f['aoliu_pingte1'] = m.group(1)
+    # 单双主三肖：{t}期;【单数】主【猴狗龙】
+    m = re.search(rf'{t}期;【(单数|双数)】主【([{Z}]+)】', text)
+    if m:
+        f['aoliu_danshuang'] = '单' if m.group(1) == '单数' else '双'
+        f['aoliu_danshuang3'] = m.group(2)
+    # 大小中特：{t}期;大小中特【大数大数】
+    m = re.search(rf'{t}期;大小中特【(大数|小数)', text)
+    if m:
+        f['aoliu_size'] = '大' if m.group(1) == '大数' else '小'
+    # 双波：{t}期;⒉波【蓝波+红波】
+    m = re.search(rf'{t}期;⒉波【(红波|蓝波|绿波)\+(红波|蓝波|绿波)】', text)
+    if m:
+        f['aoliu_wave1'] = WAVES.get(m.group(1), '')
+        f['aoliu_wave2'] = WAVES.get(m.group(2), '')
+    # 九肖王：{t}期;【猴马鼠鸡蛇兔虎牛狗】开:？00准
+    m = re.search(rf'{t}期;【([{Z}]{{9}})】开', text)
+    if m:
+        f['aoliu_zodiac9'] = m.group(1)
+    # 三期必开：期号每 3 期一组（269/272/275/278/281/284…），四肖跟在组尾期号后
+    # 例：284期\n285期\n286期\t龙牛羊鼠。目标期 t 可能落在组首/组中/组尾任意位置，
+    # 必须找「包含 t 的连续三期组 [a,a+2]」，取组尾后面的四肖（旧正则假设 t 是组中间期，t 为组首时匹配落空）。
+    for m in re.finditer(rf'(\d+)期\s*(\d+)期\s*(\d+)期\s*([{Z}]+)', text):
+        a, b, c = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if b == a + 1 and c == a + 2 and a <= t <= c:
+            f['aoliu_sanqi4'] = m.group(4)
+            break
+    # 轰动三省：'296-300期:【03 14 32】' → 多期范围 + 3码（展开填入 X~Y 每一期）
+    m = re.search(r'(\d+)\s*[-–]\s*(\d+)\s*期[:：]\s*【([\d\s.]+)】', text)
+    if m:
+        codes = extract_codes(m.group(3))
+        if codes:
+            f['_hongsan_range'] = (int(m.group(1)), int(m.group(2)), codes)
+    return f
+
+
+def parse_jinduo(text, t):
+    """金多站（金多宝 49110.com，.dev 模板）：七/五/三肖码 + 一肖一码 + 平特一肖 + 单双 + 大小 + 双波 + 六肖中特 + 九肖 + 三期必开 + 家野。"""
+    f = {}
+    Z = ZODIACS
+    # 一肖一码：{t}期;七肖;虎蛇狗牛猴鼠马\t⑦码;29.26.33...
+    m = re.search(rf'{t}期;七肖[;:：]([{Z}]+)\s*⑦码[;:：]([\d.]+)', text)
+    if m:
+        f['jinduo_zodiac7'] = m.group(1)
+        c = extract_codes(m.group(2))
+        if c:
+            f['jinduo_codes7'] = c
+    m = re.search(rf'{t}期;五肖[;:：]([{Z}]+)\s*⑤码[;:：]([\d.]+)', text)
+    if m:
+        f['jinduo_zodiac5'] = m.group(1)
+        c = extract_codes(m.group(2))
+        if c:
+            f['jinduo_codes5'] = c
+    m = re.search(rf'{t}期;三肖[;:：]([{Z}]+)\s*③码[;:：]([\d.]+)', text)
+    if m:
+        f['jinduo_zodiac3'] = m.group(1)
+        c = extract_codes(m.group(2))
+        if c:
+            f['jinduo_codes3'] = c
+    # 一肖一码【虎29】
+    m = re.search(rf'{t}期;一肖一码【([{Z}])(\d+)】', text)
+    if m:
+        f['jinduo_yixiao1'] = m.group(1)
+        f['jinduo_yima1'] = f"{int(m.group(2)):02d}"
+    # 平特一肖：{t}期【猴猴猴】开:?00
+    m = re.search(rf'{t}期\s*【([{Z}])\1\1】\s*开', text)
+    if m:
+        f['jinduo_pingte1'] = m.group(1)
+    # 单双：{t}期【双数双数】开:?00
+    m = re.search(rf'{t}期\s*【(单数|双数)(单数|双数)】\s*开', text)
+    if m:
+        f['jinduo_danshuang'] = '单' if m.group(1) == '单数' else '双'
+    # 大小：{t}期【大数大数】开:?00
+    m = re.search(rf'{t}期\s*【(大数|小数)(大数|小数)】\s*开', text)
+    if m:
+        f['jinduo_size'] = '大' if m.group(1) == '大数' else '小'
+    # 双波：{t}期【红波+绿波】开:?00
+    m = re.search(rf'{t}期\s*【(红波|蓝波|绿波)\+(红波|蓝波|绿波)】\s*开', text)
+    if m:
+        f['jinduo_wave1'] = WAVES.get(m.group(1), '')
+        f['jinduo_wave2'] = WAVES.get(m.group(2), '')
+    # 六肖中特：{t}-{t+1}期 虎蛇狗牛猴鼠
+    m = re.search(rf'{t}-{t+1}期\s*([{Z}]+)\s*开', text)
+    if m:
+        f['jinduo_zodiac6'] = m.group(1)
+    # 九肖：{t}期;【虎蛇狗牛猴鼠马猪龙】开:？00
+    m = re.search(rf'{t}期;【([{Z}]{{9}})】开', text)
+    if m:
+        f['jinduo_zodiac9'] = m.group(1)
+    # 三期内必开：{t-2}期 {t-1}期 {t}期 猪蛇牛猴
+    for m in re.finditer(rf'{t-2}期\s*{t-1}期\s*{t}期\s*([{Z}]+)', text):
+        f['jinduo_sanqi4'] = m.group(1)
+        break
+    # 家野主2肖：{t}期;【野兽】主【猴龙】
+    m = re.search(rf'{t}期;【(野兽|家禽)】主【([{Z}]+)】', text)
+    if m:
+        f['jinduo_jiaye'] = '家畜' if m.group(1) == '家禽' else '野兽'
+        f['jinduo_jiaye2'] = m.group(2)
+    return f
+
+
+def parse_jihua(text, t):
+    """计划站（计划网 24849.com，.dev 模板）：12码中特 + 极限12码 + 复试连肖。"""
+    f = {}
+    Z = ZODIACS
+    # 12码中特：{t}期;发财十二码 → 鸡〖22.34〗鼠〖19.31〗...（只取到下一期之间，避免混入后续栏目号码）
+    m = re.search(rf'{t}期;发财十二码([\s\S]*?)(?={t+1}期|极限12码|\n\n\n)', text)
+    if m:
+        c = extract_codes(m.group(1))
+        if c:
+            f['jihua_codes12'] = c
+    # 极限12码：{t}期{t+1}期〖极限12码〗... 数字串
+    m = re.search(rf'{t}期{t+1}期〖极限12码〗[^\n]*\n?([\d.]+)', text)
+    if m:
+        c = extract_codes(m.group(1))
+        if c:
+            f['jihua_codes12_limit'] = c
+    # 复试连肖：{t}期;平特『X』赠【YYY】
+    m = re.search(rf'{t}期;平特『([{Z}])』赠【([{Z}]+)】', text)
+    if m:
+        f['jihua_pingte'] = m.group(1)
+        f['jihua_fushi3'] = m.group(2)
+    # 九肖特王：{t}期;【鸡猴马兔牛虎蛇龙鼠】开:？00
+    m = re.search(rf'{t}期;【([{Z}]{{9}})】开', text)
+    if m:
+        f['jihua_zodiac9'] = m.group(1)
+    return f
+
+
+def parse_aoliu6(text, t):
+    """澳六站（王中王 47313.com，.dev 模板）：平特一肖 + 金牌六肖 + 三组三连肖 + 内部一肖一码。"""
+    f = {}
+    Z = ZODIACS
+    # 平特一肖：{t}期;平特①肖【羊羊】
+    m = re.search(rf'{t}期;平特①肖【([{Z}])\1】', text)
+    if m:
+        f['aoliu6_pingte1'] = m.group(1)
+    # 金牌六肖：{t}期⑥肖【龙牛鸡马猴兔】
+    m = re.search(rf'{t}期⑥肖【([{Z}]{{6}})】', text)
+    if m:
+        f['aoliu6_zodiac6'] = m.group(1)
+    # 三组三连肖：{t}期; ③组三连肖11.12倍（换行）【XXX】【XXX】【XXX】
+    m = re.search(rf'{t}期;\s*③组三连肖[^\n]*\s*【([{Z}]+)】【([{Z}]+)】【([{Z}]+)】', text)
+    if m:
+        f['aoliu6_sanlian1'] = m.group(1)
+        f['aoliu6_sanlian2'] = m.group(2)
+        f['aoliu6_sanlian3'] = m.group(3)
+    # 内部一肖一码：第{t}期内部一肖一码【鸡34】
+    m = re.search(rf'第{t}期内部一肖一码【([{Z}])(\d+)】', text)
+    if m:
+        f['aoliu6_yixiao1'] = m.group(1)
+        f['aoliu6_yima1'] = f"{int(m.group(2)):02d}"
+    # 精准九肖：{t}期;【龙牛鸡马猴兔鼠羊蛇】开:？00准（站点偶发只填 8 肖，兼容 8~9 个）
+    m = re.search(rf'{t}期;【([{Z}]{{8,9}})】开', text)
+    if m:
+        f['aoliu6_zodiac9'] = m.group(1)
+    return f
+
+
+def parse_lianmeng(text, t):
+    """联盟站（港澳大联盟 01491122，0149 导航）：七/五/三/二肖码。"""
+    f = {}
+    Z = ZODIACS
+    # 字段块在 "{t}期:观看不行动" 之后、"{t}期:前方无绝路" 之前
+    m = re.search(rf'{t}期:观看不行动[\s\S]*?{t}期:前方无绝路', text)
+    blk = m.group(0) if m else text
+    m = re.search(rf'七肖[:：]([{Z}]+)\s*⑥码[:：]([\d\s]+)', blk)
+    if m:
+        f['lianmeng_zodiac7'] = m.group(1)
+        c = extract_codes(m.group(2))
+        if c:
+            f['lianmeng_codes6'] = c
+    m = re.search(rf'五肖[:：]([{Z}]+)\s*⑤码[:：]([\d\s]+)', blk)
+    if m:
+        f['lianmeng_zodiac5'] = m.group(1)
+        c = extract_codes(m.group(2))
+        if c:
+            f['lianmeng_codes5'] = c
+    m = re.search(rf'三肖[:：]([{Z}]+)\s*④码[:：]([\d\s]+)', blk)
+    if m:
+        f['lianmeng_zodiac3'] = m.group(1)
+        c = extract_codes(m.group(2))
+        if c:
+            f['lianmeng_codes4'] = c
+    m = re.search(rf'二肖[:：]([{Z}]+)~~稳准狠\s*②码[:：]([\d\s]+)', blk)
+    if m:
+        f['lianmeng_zodiac2'] = m.group(1)
+        c = extract_codes(m.group(2))
+        if c:
+            f['lianmeng_codes2'] = c
+    # 无错九肖：{t}期:九肖【蛇兔羊牛猴狗鼠龙马】开:？00
+    m = re.search(rf'{t}期:九肖【([{Z}]{{9}})】', text)
+    if m:
+        f['lianmeng_zodiac9'] = m.group(1)
+    return f
+
+
+def parse_dasan(text, t):
+    """大三站（大三巴 3807.com）：七/五/二肖码 + 单双主二肖 + 主力推荐一肖 + 无敌平特 + 家野主二肖 + 大神两波。"""
+    f = {}
+    Z = ZODIACS
+    # 七五三二肖码：字段块在 "{t}期:推荐" 之前（文本从旧到新，取 seg 内最后一个匹配）
+    idx = text.find(f'{t}期:推荐')
+    seg = text[max(0, idx - 400): idx] if idx >= 0 else text
+    ms = re.findall(rf'七肖[:：]([{Z}]+)\s*⑦码[:：]([\d\s]+)', seg)
+    if ms:
+        f['dasan_zodiac7'] = ms[-1][0]
+        c = extract_codes(ms[-1][1])
+        if c:
+            f['dasan_codes7'] = c
+    ms = re.findall(rf'五肖[:：]([{Z}]+)\s*⑤码[:：]([\d\s]+)', seg)
+    if ms:
+        f['dasan_zodiac5'] = ms[-1][0]
+        c = extract_codes(ms[-1][1])
+        if c:
+            f['dasan_codes5'] = c
+    ms = re.findall(rf'三肖[:：]([{Z}]+)\s*③码[:：]([\d\s]+)', seg)
+    if ms:
+        f['dasan_zodiac3'] = ms[-1][0]
+        c = extract_codes(ms[-1][1])
+        if c:
+            f['dasan_codes3'] = c
+    ms = re.findall(rf'二肖[:：]([{Z}]+)\s*②码[:：]([\d\s]+)', seg)
+    if ms:
+        f['dasan_zodiac2'] = ms[-1][0]
+        c = extract_codes(ms[-1][1])
+        if c:
+            f['dasan_codes2'] = c
+    # 单双主二肖：{t}期:单数双数【单数+兔羊】
+    m = re.search(rf'{t}期:单数双数【(单数|双数)\+([{Z}]+)】', text)
+    if m:
+        f['dasan_danshuang'] = '单' if m.group(1) == '单数' else '双'
+        f['dasan_danshuang2'] = m.group(2)
+    # 主力推荐一肖一码：{t}期:主力推荐【马49-01】
+    m = re.search(rf'{t}期:主力推荐【([{Z}])(\d+)', text)
+    if m:
+        f['dasan_zhuli1'] = m.group(1)
+        f['dasan_zhuli_ma'] = f"{int(m.group(2)):02d}"
+    # 无敌平特一肖：{t}期:无敌平特〖虎肖〗
+    m = re.search(rf'{t}期:无敌平特〖([{Z}])肖〗', text)
+    if m:
+        f['dasan_pingte1'] = m.group(1)
+    # 家野主二肖：{t}期:家禽野兽【家禽+蛇猴】
+    m = re.search(rf'{t}期:家禽野兽【(家禽|野兽)\+([{Z}]+)】', text)
+    if m:
+        f['dasan_jiaye'] = '家畜' if m.group(1) == '家禽' else '野兽'
+        f['dasan_jiaye2'] = m.group(2)
+    # 大神两波：{t}期:大神两波『红波绿波』
+    m = re.search(rf'{t}期:大神两波『(红波|蓝波|绿波)(红波|蓝波|绿波)』', text)
+    if m:
+        f['dasan_wave1'] = WAVES.get(m.group(1), '')
+        f['dasan_wave2'] = WAVES.get(m.group(2), '')
+    # 九肖：{t}期⑨肖\t马鼠狗猪蛇兔虎牛猴\t开:？00（兼容「⑨肖」/「九肖」两种写法）
+    m = re.search(rf'{t}期[;:]?(?:⑨|九)肖\s*([{Z}]{{9}})', text)
+    if m:
+        f['dasan_zodiac9'] = m.group(1)
+    return f
+
+
+def parse_sijiu49(text, t):
+    """49导航站（0049zy2 / 5049.com）：六/五/三/二肖码 + 暴富双波 + 内幕大小 + 每周必开 + 本周八码。"""
+    f = {}
+    Z = ZODIACS
+    # 六五三二肖码（"5049.com内幕料"栏目，最新期在最前 → 取第一个匹配）
+    ms = re.findall(rf'六肖[:：]([{Z}]+)\s*⑥码[:：]([\d.]+)', text)
+    if ms:
+        f['sijiu49_zodiac6'] = ms[0][0]
+        c = extract_codes(ms[0][1])
+        if c:
+            f['sijiu49_codes6'] = c
+    ms = re.findall(rf'五肖[:：]([{Z}]+)\s*⑤码[:：]([\d.]+)', text)
+    if ms:
+        f['sijiu49_zodiac5'] = ms[0][0]
+        c = extract_codes(ms[0][1])
+        if c:
+            f['sijiu49_codes5'] = c
+    ms = re.findall(rf'三肖[:：]([{Z}]+)\s*③码[:：]([\d.]+)', text)
+    if ms:
+        f['sijiu49_zodiac3'] = ms[0][0]
+        c = extract_codes(ms[0][1])
+        if c:
+            f['sijiu49_codes3'] = c
+    ms = re.findall(rf'二肖[:：]([{Z}]+)\s*②码[:：]([\d.]+)', text)
+    if ms:
+        f['sijiu49_zodiac2'] = ms[0][0]
+        c = extract_codes(ms[0][1])
+        if c:
+            f['sijiu49_codes2'] = c
+    # 暴富双波：{t}期:暴富双波【红波绿波】
+    m = re.search(rf'{t}期:暴富双波【(红波|蓝波|绿波)(红波|蓝波|绿波)】', text)
+    if m:
+        f['sijiu49_wave1'] = WAVES.get(m.group(1), '')
+        f['sijiu49_wave2'] = WAVES.get(m.group(2), '')
+    # 内幕大小：{t}期:明总内幕大小【大数】
+    m = re.search(rf'{t}期:明总内幕大小【(大数|小数)】', text)
+    if m:
+        f['sijiu49_size'] = '大' if m.group(1) == '大数' else '小'
+    # 每周必开：{x}期-{y}期:必开【羊猪】
+    for m in re.finditer(rf'(\d+)期-(\d+)期:必开【([{Z}]+)】', text):
+        x, y = int(m.group(1)), int(m.group(2))
+        if x <= t <= y:
+            f['sijiu49_zodiac2_weekly'] = m.group(3)
+            break
+    # 本周八码：{x}期-{y}期〖必开八码〗开?期准 【03、08、...】
+    for m in re.finditer(rf'(\d+)期-(\d+)期〖必开八码〗[^\n]*【([\d、]+)】', text):
+        x, y = int(m.group(1)), int(m.group(2))
+        if x <= t <= y:
+            c = extract_codes(m.group(2))
+            if c:
+                f['sijiu49_codes8'] = c
+            break
+    # 九肖：{t}期⑨肖\t猴马蛇龙鸡牛猪羊狗\t开:？00准
+    m = re.search(rf'{t}期⑨肖\s*([{Z}]{{9}})', text)
+    if m:
+        f['sijiu49_zodiac9'] = m.group(1)
+    return f
+
+
 PARSERS = {
     "中特": parse_zhongte,
     "金算": parse_jinsuan,
@@ -699,7 +1249,20 @@ PARSERS = {
     "哪吒": parse_nezha,
     "大赢": parse_daying,
     "风云": parse_fengyun,
+    "四九": parse_sijiu,
+    "藏宝": parse_cangbao,
+    # ── 多组汇总3 ──
+    "澳刘": parse_aoliu,
+    "金多": parse_jinduo,
+    "计划": parse_jihua,
+    "澳六": parse_aoliu6,
+    "联盟": parse_lianmeng,
+    "大三": parse_dasan,
+    "49导航": parse_sijiu49,
 }
+
+# 多组汇总3 站点（写 multi_group_summary3 表）。验证码站（大三/49导航）待接入后补入。
+SUMMARY3_SITES = {"澳刘", "金多", "计划", "澳六", "联盟", "大三", "49导航"}
 
 
 def period_to_date(period):
@@ -724,8 +1287,13 @@ def save_fields(site, period, fields):
     db = sqlite3.connect(DB_PATH)
     cols = list(fields.keys())
     sets = ", ".join([f"{c}=excluded.{c}" for c in cols])
-    # 风云站已迁到 multi_group_summary（多组汇总 V1），其余 V2 站仍写 summary2
-    table = "multi_group_summary" if site == "风云" else "multi_group_summary2"
+    # 风云站 → multi_group_summary（多组汇总 V1）；多组汇总3 站 → summary3；其余 V2 站 → summary2
+    if site in SUMMARY3_SITES:
+        table = "multi_group_summary3"
+    elif site == "风云":
+        table = "multi_group_summary"
+    else:
+        table = "multi_group_summary2"
     db.execute(
         f"INSERT INTO {table} (draw_date, period, {', '.join(cols)}) "
         f"VALUES (?, ?, {', '.join('?' * len(cols))}) "
@@ -737,30 +1305,67 @@ def save_fields(site, period, fields):
     return draw_date
 
 
+def save_hongsan_range(start, end, codes):
+    """轰动三省：把 3 码填入 start~end 每一期的 aoliu_hongsan3。"""
+    db = sqlite3.connect(DB_PATH)
+    for p in range(start, end + 1):
+        dd = period_to_date(p)
+        db.execute(
+            "INSERT INTO multi_group_summary3 (draw_date, period, aoliu_hongsan3) "
+            "VALUES (?, ?, ?) "
+            "ON CONFLICT(draw_date) DO UPDATE SET aoliu_hongsan3=excluded.aoliu_hongsan3",
+            (dd, f"{p}期", codes),
+        )
+    db.commit()
+    db.close()
+    return f"{start}-{end}期"
+
+
+def save_wuqi_ranges(ranges):
+    """金算五期规律③码：多组 (start, end, codes) 展开填入 jinsuan_wuqi3。"""
+    db = sqlite3.connect(DB_PATH)
+    for start, end, codes in ranges:
+        for p in range(start, end + 1):
+            dd = period_to_date(p)
+            db.execute(
+                "INSERT INTO multi_group_summary2 (draw_date, period, jinsuan_wuqi3) "
+                "VALUES (?, ?, ?) "
+                "ON CONFLICT(draw_date) DO UPDATE SET jinsuan_wuqi3=excluded.jinsuan_wuqi3",
+                (dd, f"{p}期", codes),
+            )
+    db.commit()
+    db.close()
+    return f"{len(ranges)} 组"
+
+
 def fetch_and_save(site, url, wait=10, force_period=None):
     if not ensure_cdp():
         return {"site": site, "status": "fail", "error": "CDP Edge 实例启动失败（9224 不通）"}
+
+    def _detect(txt):
+        if site == "风云":
+            return fengyun_target_period(txt)
+        if site == "藏宝":
+            return cangbao_target_period(txt)
+        if site in ("米老", "哪吒"):
+            return milao_target_period(txt)
+        if site in SUMMARY3_SITES:
+            return dev_target_period(txt)
+        return target_period(txt)
+
     text = fetch_text(url, wait)
     if force_period:
         t = int(force_period)
     else:
-        if site == "风云":
-            t = fengyun_target_period(text)
-        elif site in ("米老", "哪吒"):
-            t = milao_target_period(text)
-        else:
-            t = target_period(text)
-        # CDP 冷启动首访常加载慢/空，重试一次（第二次站点已预热）
-        if not text or not t:
-            text = fetch_text(url, wait + 5)
+        t = _detect(text)
+        # CDP 冷启动首访常加载慢/空，最多重试 3 次（等待递增，站点逐步预热）
+        retry = 0
+        while (not text or not t) and retry < 3:
+            retry += 1
+            text = fetch_text(url, wait + 5 * retry)
             if not text:
-                return {"site": site, "status": "fail", "error": "采集文本为空"}
-            if site == "风云":
-                t = fengyun_target_period(text)
-            elif site in ("米老", "哪吒"):
-                t = milao_target_period(text)
-            else:
-                t = target_period(text)
+                continue
+            t = _detect(text)
     if not t:
         _txt = (text or "").strip()
         _snippet = _txt.replace("\n", " ")[:150]
@@ -779,7 +1384,14 @@ def fetch_and_save(site, url, wait=10, force_period=None):
     fields = PARSERS[site](text, t)
     if not fields:
         return {"site": site, "status": "fail", "period": t, "error": "未解析到有效字段（可能下一期尚未公开）"}
+    # 轰动三省多期展开（澳刘站）：把 3 码填入 X~Y 每一期
+    hongsan = fields.pop('_hongsan_range', None)
+    wuqi = fields.pop('_wuqi_ranges', None)
     draw_date = save_fields(site, t, fields)
+    if hongsan:
+        save_hongsan_range(*hongsan)
+    if wuqi:
+        save_wuqi_ranges(wuqi)
     return {"site": site, "status": "ok", "period": t, "draw_date": draw_date, "fields": fields}
 
 
@@ -793,6 +1405,8 @@ if __name__ == "__main__":
         "哪吒": "https://qgpy8713071.13071fj.app:8447/ok.html",
         "大赢": "https://77770149qaz524.0149a18.app:2026/01493333.app#toubu18",
         "风云": "https://f4d9-x1b6n3.r8n2q5k0l.dev:2028/#26210gg",
+        "四九": "https://c9iohz3r.0149c16.app:4330/_0149_.app#0149mr",
+        "藏宝": "https://84g0ck8kk8.49088aa.app:2544/#dh1",
     }
     sel = {k: SITES[k] for k in sys.argv[1:] if k in SITES} if len(sys.argv) > 1 else SITES
     for site, url in sel.items():

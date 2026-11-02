@@ -240,6 +240,7 @@ table.data tr.warn td{background:var(--warnbg)}
                   <td>
                     <button class="btn btn-secondary btn-sm" @click="openDetail(r)">详情</button>
                     <button class="btn btn-primary btn-sm" v-if="canOperate && r.status!==1" @click="matchOne(r)">匹配</button>
+                    <button class="btn btn-danger btn-sm" v-if="canOperate" @click="removeRecord(r)">删除</button>
                   </td>
                 </tr>
               </tbody>
@@ -1969,7 +1970,7 @@ table.data tr.warn td{background:var(--warnbg)}
 
       <!-- 多组汇总2 -->
       <template v-if="cur==='/multigroup2'">
-        <div class="topbar"><h2>多组汇总2 · 6家预测数据</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+        <div class="topbar"><h2>多组汇总2 · 8家预测数据</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
         <div class="card" style="margin-bottom:12px">
           <div class="card-title">🎯 命中率统计 · 历史 {{ mg2HitPeriods }} 期 vs 开奖号 <span style="font-size:11px;color:var(--ink2);font-weight:400">超额 = 命中率 − 随机基准（号码N/49·生肖N/12·尾数N/10·大小单双25/49·波色17/49），<b style="color:#2e9e4f">+5%以上跑赢</b> / <b style="color:#d84343">−5%以下跑输</b></span></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
@@ -2042,6 +2043,78 @@ table.data tr.warn td{background:var(--warnbg)}
         </div>
       </template>
 
+      <!-- 多组汇总3 -->
+      <template v-if="cur==='/multigroup3'">
+        <div class="topbar"><h2>多组汇总3 · 7家预测数据</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-title">🎯 命中率统计 · 历史 {{ mg3HitPeriods }} 期 vs 开奖号 <span style="font-size:11px;color:var(--ink2);font-weight:400">超额 = 命中率 − 随机基准（号码N/49·生肖N/12·尾数N/10·大小单双25/49·波色17/49），<b style="color:#2e9e4f">+5%以上跑赢</b> / <b style="color:#d84343">−5%以下跑输</b></span></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
+            <div v-for="fam in mg3HitFamilies" :key="fam.family" style="background:#fbf8f1;border:1px solid var(--line);border-radius:10px;padding:10px">
+              <div style="font-weight:700;font-size:14px;margin-bottom:8px;color:var(--ink)">{{ fam.family }}</div>
+              <div style="display:flex;justify-content:space-between;padding:2px 0;font-size:11px;color:#b8b0a0;border-bottom:1px solid var(--line)">
+                <span style="width:52px">项目</span><span style="width:44px;text-align:right">命中</span><span style="width:44px;text-align:right">命中率</span><span style="width:46px;text-align:right">超额</span>
+              </div>
+              <div v-for="c in fam.cols" :key="c.field" style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px dashed #eee;font-size:12px">
+                <span style="color:var(--ink2);width:52px">{{ c.label }}</span>
+                <span style="color:#b8b0a0;font-size:11px;width:44px;text-align:right">{{ c.hit }}/{{ c.total }}</span>
+                <span :style="{color: c.excess>0.05 ? '#2e9e4f' : (c.excess<-0.05 ? '#d84343' : 'var(--ink)'), fontWeight:600, width:'44px', textAlign:'right'}">{{ (c.rate*100).toFixed(1) }}%</span>
+                <span :style="{color: c.excess>0.05 ? '#2e9e4f' : (c.excess<-0.05 ? '#d84343' : '#b8b0a0'), fontWeight:700, width:'46px', textAlign:'right'}">{{ c.excess>0?'+':'' }}{{ (c.excess*100).toFixed(1) }}%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">📊 汇总多组3 · 澳刘 / 金多 / 计划 / 澳六 / 联盟（共 {{ mg3Total }} 期）</div>
+          <div class="toolbar" style="gap:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:4px;width:fit-content;margin-bottom:12px">
+            <button v-for="f in mg3Families" :key="f.key" class="btn btn-sm" :style="mg3Family===f.key?'background:var(--warn);color:#fff':'background:transparent;color:var(--ink2)'" @click="mg3Family=f.key;mg3Page=1;loadMultiGroup3()">{{ f.key }}</button>
+          </div>
+          <div style="font-size:12px;color:var(--ink2);margin-bottom:10px;line-height:1.8">
+            ⚙️ <b>字段约束</b>：号码 <b style="color:var(--warn)">1-49</b> · 尾数 <b style="color:var(--warn)">0-9</b> · 生肖 <b style="color:var(--warn)">12生肖</b> · 波色 <b style="color:var(--warn)">红/蓝/绿</b> · 大小 <b style="color:var(--warn)">大/小</b> · 单双 <b style="color:var(--warn)">单/双</b>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+            <span style="font-size:13px;font-weight:600;color:var(--ink)">🔍 期数</span>
+            <input type="text" v-model="mg3Period" placeholder="如 124" style="width:80px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;background:#fbf8f1">
+            <span style="font-size:13px;color:var(--ink)">📅 起</span>
+            <input type="date" v-model="mg3DateFrom" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px;background:#fbf8f1">
+            <span style="font-size:13px;color:var(--ink)">至</span>
+            <input type="date" v-model="mg3DateTo" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px;background:#fbf8f1">
+            <button class="btn btn-sm" @click="mg3Page=1;loadMultiGroup3()" style="padding:6px 16px;font-size:13px;background:var(--warn);color:#fff;border:none;border-radius:8px">查询</button>
+            <button class="btn btn-sm" @click="mg3Period='';mg3DateFrom='';mg3DateTo='';mg3Page=1;loadMultiGroup3()" style="padding:6px 14px;font-size:13px;background:#f3efe5;color:var(--ink2);border:1px solid var(--line);border-radius:8px">重置</button>
+          </div>
+          <div class="table-scroll">
+            <table class="data">
+              <thead><tr>
+                <th>日期</th><th>期数</th>
+                <th v-for="c in mg3Cols" :key="c.field">{{ c.label }}<span v-if="c.expect" style="color:#b8b0a0;font-size:10px">({{ c.expect }})</span></th>
+              </tr></thead>
+              <tbody>
+                <tr v-for="r in mg3Rows" :key="r.period">
+                  <td style="font-family:'Roboto Mono',monospace">{{ r.draw_date }}</td>
+                  <td><b>{{ r.period }}</b></td>
+                  <td v-for="c in mg3Cols" :key="c.field" style="white-space:normal">
+                    <template v-if="mg3Editing && mg3Editing.field===c.field && mg3Editing.draw_date===r.draw_date">
+                      <input id="mg3-edit-input" v-model="mg3EditVal" @blur="mg3SaveEdit" @keyup.enter="mg3SaveEdit" @keyup.esc="mg3CancelEdit" style="width:100%;padding:4px 6px;border:2px solid var(--warn);border-radius:6px;font-size:12px;font-family:'Roboto Mono',monospace;background:#fff">
+                    </template>
+                    <template v-else>
+                      <span v-if="c.type==='codes'" @click="mg3StartEdit(r,c)" style="font-family:'Roboto Mono',monospace;font-size:11px;cursor:pointer;display:inline-block;min-width:24px;min-height:18px;padding:2px 4px;border-radius:4px" :style="r._hits && r._hits[c.field] ? {color:'#1890ff',fontWeight:700} : (r[c.field] ? {} : {color:'#c8c0b0'})" :title="'点击修改 ' + c.label">{{ r[c.field] || '—' }}</span>
+                      <span v-else @click="mg3StartEdit(r,c)" style="cursor:pointer;display:inline-block;min-width:24px;min-height:18px;padding:2px 4px;border-radius:4px" :style="r._hits && r._hits[c.field] ? {color:'#1890ff',fontWeight:700} : (r[c.field] ? {} : {color:'#c8c0b0'})" :title="'点击修改 ' + c.label">{{ r[c.field] || '—' }}</span>
+                    </template>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-if="!mg3Rows.length" style="color:#b8b0a0;text-align:center;padding:30px">暂无数据</div>
+          <div class="pager" v-if="mg3Pages > 1">
+            <button @click="mg3Page=1;loadMultiGroup3()" :disabled="mg3Page<=1">首页</button>
+            <button @click="mg3Page--;loadMultiGroup3()" :disabled="mg3Page<=1">上一页</button>
+            <span class="info">第 {{ mg3Page }} / {{ mg3Pages }} 页 · 共 {{ mg3Total }} 期</span>
+            <button @click="mg3Page++;loadMultiGroup3()" :disabled="mg3Page>=mg3Pages">下一页</button>
+            <button @click="mg3Page=mg3Pages;loadMultiGroup3()" :disabled="mg3Page>=mg3Pages">末页</button>
+          </div>
+        </div>
+      </template>
+
       <!-- 高超额信号池 -->
       <template v-if="cur==='/highexcess'">
         <div class="topbar"><h2>高超额 · 高超额信号池</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
@@ -2073,15 +2146,15 @@ table.data tr.warn td{background:var(--warnbg)}
           </div>
         </div>
         <div class="card" style="margin-bottom:12px" v-if="highExcessBuyFields.length">
-          <div class="card-title">🎯 今日可下单号码 <span style="font-size:11px;color:var(--ink2);font-weight:400">（全量超额 &gt; 3% 且 近一周 &gt; 2% 的字段，转号码 · 每号 5 元）</span></div>
+          <div class="card-title">🎯 今日可下单号码 <span style="font-size:11px;color:var(--ink2);font-weight:400">（<b style="color:#d97706">固定 7 组 · 按近30期盈亏选 5 组</b> · 每号 5 元）</span></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px">
             <div v-for="q in highExcessBuyFields" :key="q.field" style="background:#f0fdf4;border:2px solid #16a34a;border-radius:10px;padding:12px">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                 <span style="font-weight:700;font-size:14px;color:var(--ink)">{{ q.label }}<span style="color:#b8b0a0;font-size:10px;font-weight:400">（{{ q.family }} · {{ highExcessTypeLabel(q.type) }}）</span></span>
                 <span style="color:#16a34a;font-weight:800;font-size:12px">买{{ q.num_count_today }}号 · {{ q.invest_today }}元</span>
               </div>
-              <div style="font-size:14px;font-weight:700;color:var(--ink);line-height:1.9">{{ (q.nums_today || []).map(n => pad(n)).join('.') }}</div>
-              <div style="font-size:11px;color:var(--ink2);margin-top:4px">全量超额 {{ (q.excess*100).toFixed(2) }}% · 近一周 {{ q.w7 ? (q.w7.excess*100).toFixed(2) : '—' }}%</div>
+              <div style="font-size:14px;font-weight:700;color:var(--ink);line-height:1.9;word-break:break-all">{{ (q.nums_today || []).map(n => pad(n)).join('.') }}</div>
+              <div style="font-size:11px;color:var(--ink2);margin-top:4px">全量超额 {{ (q.excess*100).toFixed(2) }}% · 近一周 {{ q.w7 ? (q.w7.excess*100).toFixed(2) : '—' }}% · 近30期盈亏 <b :style="{color: q.recent_pnl>=0 ? '#2e9e4f' : '#d84343'}">{{ q.recent_pnl != null ? (q.recent_pnl>0?'+':'')+q.recent_pnl : '—' }}</b></div>
             </div>
           </div>
         </div>
@@ -2137,7 +2210,7 @@ table.data tr.warn td{background:var(--warnbg)}
           <div v-if="!highExcessList.length" style="color:#b8b0a0;text-align:center;padding:30px">暂无满足条件的高超额字段</div>
         </div>
         <div class="card" style="margin-top:12px">
-          <div class="card-title">📅 逐日明细 <span style="font-size:11px;color:var(--ink2);font-weight:400">（每个高超额字段每天的预测内容，命中开奖号 <b style="color:#1890ff">蓝字加粗</b> 高亮，共 {{ highExcessDaily.length }} 期）</span></div>
+          <div class="card-title">📅 逐日明细 <span style="font-size:11px;color:var(--ink2);font-weight:400">（固定 7 组字段 · <b style="color:#d97706">橙底 = 当天选中的 5 组下单字段</b> · 命中开奖号 <b style="color:#1890ff">蓝字加粗</b> 高亮，共 {{ highExcessDaily.length }} 期）</span></div>
           <div style="margin:0 0 12px;padding:10px;border:1px dashed var(--line);border-radius:8px;background:#fbfaf6">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
               <span style="font-weight:700;font-size:13px;color:var(--ink)">🗳️ 组投票选号</span>
@@ -2155,7 +2228,7 @@ table.data tr.warn td{background:var(--warnbg)}
                   <span style="font-weight:700;font-size:13px;color:var(--ink)">{{ g.votes }} 票 <span style="color:#b8b0a0;font-weight:400;font-size:11px">（{{ g.nums.length }} 个）</span></span>
                   <button class="btn btn-sm" @click="copyHighExcessVoteGroup(g.nums)" style="padding:2px 10px;font-size:11px">📋 复制 {{ g.votes }} 票</button>
                 </div>
-                <div style="font-family:Roboto Mono,monospace;font-size:14px;font-weight:600;color:var(--ink);line-height:1.8">{{ g.nums.map(n => pad(n)).join('.') }}</div>
+                <div style="font-family:Roboto Mono,monospace;font-size:14px;font-weight:600;color:var(--ink);line-height:1.8;word-break:break-all">{{ g.nums.map(n => pad(n)).join('.') }}</div>
               </div>
               <div style="margin-top:6px;display:flex;gap:10px;flex-wrap:wrap">
                 <button class="btn btn-sm" @click="copyHighExcessGe2()" style="padding:6px 14px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:8px">📋 复制 2+（{{ highExcessGe2Nums.length }}个）</button>
@@ -2197,7 +2270,8 @@ table.data tr.warn td{background:var(--warnbg)}
                   <td style="font-family:'Roboto Mono',monospace">{{ r.date }}</td>
                   <td><b>{{ r.period }}</b></td>
                   <td style="font-weight:700">{{ r.open_num }}</td>
-                  <td v-for="f in highExcessDailyFields" :key="f.field" style="white-space:normal">
+                  <td v-for="f in highExcessDailyFields" :key="f.field" style="white-space:normal" :style="r.picked && r.picked.includes(f.field) ? {background:'#fff7e6'} : {}">
+                    <span v-if="r.picked && r.picked.includes(f.field)" style="color:#d97706;font-weight:700" title="当天选中的下单组">✓ </span>
                     <span v-if="r.vals[f.field]" :style="r.vals[f.field].hit ? {color:'#1890ff',fontWeight:700} : {color:'var(--ink2)'}">{{ r.vals[f.field].raw }}</span>
                     <span v-else style="color:#c8c0b0">—</span>
                   </td>
@@ -3037,6 +3111,231 @@ table.data tr.warn td{background:var(--warnbg)}
             </div>
       </template>
 
+      <template v-if="cur==='/jiuxiao'">
+        <div class="topbar"><h2>九肖投票 · 10来源</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+        <div class="card">
+          <div class="card-title">🐲 九肖投票 · 命中率 / ROI
+            <button class="btn btn-sm" @click="loadJiuxiao()" style="float:right;padding:3px 10px;font-size:12px">🔄 刷新</button>
+          </div>
+          <div style="font-size:12px;color:var(--ink2);line-height:1.8;margin-bottom:10px">
+            聚合 <b>多组汇总 + 多组汇总2 + 多组汇总3</b> 全部 <b>九肖</b> 字段（诸葛九肖 / 风云九肖 / 米老九肖 / 澳刘九肖 / 金多九肖 / 计划九肖 / 澳六九肖 / 联盟九肖 / 大三九肖 / 49导航九肖，共 10 来源），每期统计各生肖得票 → 选投票最高的生肖作购买决策 → 对比开奖生肖算命中/盈亏/ROI。
+            <span style="color:var(--warn);font-weight:600">⚠️ 每号 1 元标准化：命中赚 47−N、未中亏 N（N=买号数）；赔率 47 &lt; 49 号（抽水 4%），长期负期望，仅供观察。</span>
+          </div>
+
+          <!-- 汇总 Top1/Top2/Top3 -->
+          <div v-if="jiuxiaoSource.summary && jiuxiaoSource.summary.top1" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:12px">
+            <div v-for="(s, k) in jiuxiaoSource.summary" :key="k" style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fbfaf6">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">{{ k==='top1'?'Top1 肖':k==='top2'?'Top2 肖':'Top3 肖' }}</div>
+              <div style="font-size:20px;font-weight:800" :style="s.profit>=0?'color:var(--ok)':'color:var(--warn)'">{{ s.profit>=0?'+':'' }}{{ s.profit }}</div>
+              <div style="font-size:11px;color:var(--ink2);margin-top:2px">命中 {{ s.hit_rate }}%（随机 {{ s.rand_base }}%）· {{ s.hits }}/{{ s.total }} · ROI {{ s.roi }}%</div>
+            </div>
+          </div>
+
+          <!-- 命中色卡走势 + AI 演算 -->
+          <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <span style="font-weight:700;font-size:13px">🎨 命中色卡走势 · AI 演算</span>
+              <select v-model="jiuxiaoAiStrategy" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
+                <option value="top1">Top1 肖</option>
+                <option value="top2">Top2 肖</option>
+                <option value="top3">Top3 肖</option>
+              </select>
+              <button class="btn btn-sm" @click="runJiuxiaoAi()" :disabled="jiuxiaoAiLoading" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:8px;cursor:pointer">{{ jiuxiaoAiLoading ? '演算中…' : '🔍 AI 演算' }}</button>
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">
+              <div v-for="s in jiuxiaoColorSeq" :key="s.date" :title="s.period+' '+s.top1+'(票'+(s.top1_votes||0)+')'+(s.hit===null?' 待开':(s.hit?' 开'+s.open+' ✓中':' 开'+s.open+' ✗'))" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:24px;height:24px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;padding:0 3px;cursor:default">
+                {{ s.hit===null?'待':(s.hit?'中':'空') }}
+              </div>
+            </div>
+            <div style="font-size:11px;color:var(--ink2);margin-bottom:8px"><span style="color:#16a34a">■命中</span> <span style="color:#dc2626">■未中</span> <span style="color:#9ca3af">■待开</span> · 最近 {{ jiuxiaoColorSeq.length }} 期（旧→新）</div>
+            <div v-if="jiuxiaoAiError" style="color:#dc2626;font-size:12px;margin-bottom:8px">{{ jiuxiaoAiError }}</div>
+            <div v-if="jiuxiaoAi" style="white-space:pre-wrap;font-size:13px;line-height:1.7;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px">{{ jiuxiaoAi }}</div>
+            <div v-else-if="!jiuxiaoAiLoading" style="font-size:12px;color:#b8b0a0">点「🔍 AI 演算」让 DeepSeek 总结命中色卡走势、给出买卖建议。</div>
+          </div>
+
+          <!-- 每期 10 来源命中色块走势 -->
+          <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="font-weight:700;font-size:13px;margin-bottom:8px">🧩 每期 10 来源命中色块走势（最近 {{ jiuxiaoMatrix.length }} 期 · 新→旧）</div>
+            <div class="table-scroll" style="max-height:460px">
+              <table style="border-collapse:collapse;font-size:11px;width:100%">
+                <thead>
+                  <tr style="background:#f6f3ec">
+                    <th style="position:sticky;left:0;background:#f6f3ec;text-align:left;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">期 / 日期</th>
+                    <th v-for="src in jiuxiaoSource.sources" :key="src" :title="src" style="min-width:34px;padding:4px 2px;border-bottom:1px solid var(--line);text-align:center">{{ src.replace('九肖','') }}</th>
+                    <th style="padding:4px 4px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap" title="该期10来源未命中数">错几</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in jiuxiaoMatrix" :key="row.date">
+                    <td style="position:sticky;left:0;background:#fbfaf6;padding:2px 8px;border-bottom:1px solid #f0ede6;font-family:Roboto Mono,monospace;white-space:nowrap">{{ row.period }} <span style="color:var(--ink2)">{{ row.date.slice(5) }}</span></td>
+                    <td v-for="(c, i) in row.cells" :key="i" style="text-align:center;padding:2px" :title="(jiuxiaoSource.sources[i]||'')+' · 期'+row.period+(c==='pending'?' 待开':(c==='none'?' 无数据':(c==='hit'?' 命中':' 未中')))">
+                      <span :style="c==='pending'?'background:#fbbf24;color:#fff':(c==='none'?'background:#e5e7eb;color:#9ca3af':(c==='hit'?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff'))" style="display:inline-block;width:18px;height:18px;line-height:18px;border-radius:4px;font-size:10px;font-weight:700">{{ c==='pending'?'待':(c==='none'?'·':(c==='hit'?'✓':'✗')) }}</span>
+                    </td>
+                    <td style="text-align:center;padding:2px;font-weight:700;font-family:Roboto Mono,monospace" :style="row.missCount==null?'color:#9ca3af':(row.missCount===0?'color:#16a34a':'color:#dc2626')">{{ row.missCount==null?'待':row.missCount }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div style="font-size:11px;color:var(--ink2);margin-top:6px"><span style="color:#16a34a">■命中</span> <span style="color:#dc2626">■未中</span> <span style="color:#e5e7eb">■无数据</span> <span style="color:#fbbf24">■待开</span> · 来源顺序 = 诸葛/风云/米老/澳刘/金多/计划/澳六/联盟/大三/49导航</div>
+          </div>
+
+          <!-- 错几分布 · 次数 + ROI（10-08 起） -->
+          <div v-if="jiuxiaoSource.miss_stats && jiuxiaoSource.miss_stats.length" style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="font-weight:700;font-size:13px;margin-bottom:8px">🧮 错几分布 · 次数 + Top1 ROI（10-08 起）</div>
+            <table class="data">
+              <thead><tr><th>错几</th><th>次数</th><th>命中</th><th>命中率</th><th>盈亏</th><th>ROI</th></tr></thead>
+              <tbody>
+                <tr v-for="m in jiuxiaoSource.miss_stats" :key="m.miss">
+                  <td><b>错 {{ m.miss }}</b></td>
+                  <td>{{ m.count }} 次</td>
+                  <td>{{ m.hits }}/{{ m.total }}</td>
+                  <td>{{ m.hit_rate }}%</td>
+                  <td :style="m.profit>=0?'color:var(--ok);font-weight:700':'color:var(--warn);font-weight:700'">{{ m.profit>=0?'+':'' }}{{ m.profit }}</td>
+                  <td :style="m.roi>=0?'color:var(--ok)':'color:var(--warn)'">{{ m.roi }}%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 当天投票阈值 -->
+          <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+              <span style="font-weight:700;font-size:13px">📅 当天投票阈值（{{ jiuxiaoSource.end_date || '' }}）</span>
+              <input type="date" v-model="jiuxiaoQueryDate" style="padding:6px 10px;font-size:13px;border:1px solid var(--line);border-radius:6px;background:#fff">
+              <span v-if="jiuxiaoQueryRec" style="font-size:12px;color:var(--ink2)">开奖 <b>{{ pad(jiuxiaoQueryRec.open_num) }}</b> · {{ jiuxiaoQueryRec.open_zodiac }} · 期{{ jiuxiaoQueryRec.period }}</span>
+            </div>
+            <div v-if="jiuxiaoQueryGroups.length" style="display:flex;gap:8px;flex-wrap:wrap">
+              <div v-for="g in jiuxiaoQueryGroups" :key="g.votes" style="border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:#fff;min-width:110px">
+                <div style="font-size:11px;color:var(--ink2);margin-bottom:4px">{{ g.votes }} 票</div>
+                <div>
+                  <span v-for="z in g.zodiacs" :key="z" class="tag" :style="z===jiuxiaoQueryRec.open_zodiac?'background:#f0fdf4;color:#166534;border:1px solid #86efac':'background:#f3efe5;color:var(--ink2);border:1px solid var(--line)'" style="font-size:12px;margin:1px;padding:1px 6px">{{ z }}</span>
+                </div>
+                <button class="btn btn-sm" @click="copyJiuxiaoGroup(g)" style="margin-top:6px;padding:2px 8px;font-size:11px">📋 复制生肖</button>
+                <button class="btn btn-sm" @click="copyJiuxiaoGroupNums(g)" style="margin-top:6px;padding:2px 8px;font-size:11px">📋 复制号码</button>
+              </div>
+            </div>
+            <div v-else style="font-size:12px;color:#b8b0a0">该日期无投票数据</div>
+          </div>
+
+          <!-- 投票阈值分析 -->
+          <div v-if="jiuxiaoSource.threshold_analysis && jiuxiaoSource.threshold_analysis.length" class="table-scroll" style="max-height:220px;margin-bottom:12px">
+            <table class="data">
+              <thead><tr><th>投票阈值</th><th>命中</th><th>命中率</th><th>累计盈亏（每号1元）</th></tr></thead>
+              <tbody>
+                <tr v-for="t in jiuxiaoSource.threshold_analysis" :key="t.threshold">
+                  <td>≥ {{ t.threshold }} 票</td>
+                  <td>{{ t.hits }}/{{ t.total }}</td>
+                  <td>{{ t.hit_rate }}%</td>
+                  <td :style="t.profit>=0?'color:var(--ok);font-weight:700':'color:var(--warn);font-weight:700'">{{ t.profit>=0?'+':'' }}{{ t.profit }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 按票数分组盈利 -->
+          <div v-if="jiuxiaoSource.group_profit && jiuxiaoSource.group_profit.length" style="margin-bottom:12px">
+            <div style="font-size:13px;font-weight:700;margin-bottom:6px">💰 按票数分组盈利（=N票 买 / ≥N票 买）</div>
+            <div class="table-scroll" style="max-height:300px">
+              <table class="data">
+                <thead><tr><th>票数</th><th>=N票命中率</th><th>=N票盈亏</th><th>=N票ROI</th><th>≥N票命中率</th><th>≥N票盈亏</th><th>≥N票ROI</th></tr></thead>
+                <tbody>
+                  <tr v-for="g in jiuxiaoSource.group_profit" :key="g.vote_count">
+                    <td><b>{{ g.vote_count }} 票</b></td>
+                    <td>{{ g.exact.hit_rate }}%<span style="color:#b8b0a0">({{ g.exact.hits }}/{{ g.exact.total }})</span></td>
+                    <td :style="g.exact.profit>=0?'color:var(--ok);font-weight:700':'color:var(--warn);font-weight:700'">{{ g.exact.profit>=0?'+':'' }}{{ g.exact.profit }}</td>
+                    <td :style="g.exact.roi>=0?'color:var(--ok)':'color:var(--warn)'">{{ g.exact.roi }}%</td>
+                    <td>{{ g.ge.hit_rate }}%<span style="color:#b8b0a0">({{ g.ge.hits }}/{{ g.ge.total }})</span></td>
+                    <td :style="g.ge.profit>=0?'color:var(--ok);font-weight:700':'color:var(--warn);font-weight:700'">{{ g.ge.profit>=0?'+':'' }}{{ g.ge.profit }}</td>
+                    <td :style="g.ge.roi>=0?'color:var(--ok)':'color:var(--warn)'">{{ g.ge.roi }}%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 最长记录 -->
+          <div v-if="jiuxiaoSource.streaks" style="margin-bottom:12px">
+            <div style="font-size:13px;font-weight:700;margin-bottom:6px">📈 最长记录（连中/连亏/最大单期盈亏/最大回撤）</div>
+            <div class="table-scroll" style="max-height:300px">
+              <table class="data">
+                <thead><tr><th>策略</th><th>最长连中</th><th>最长连亏</th><th>当前连</th><th>最大单期盈</th><th>最大单期亏</th><th>最大回撤</th><th>ROI</th></tr></thead>
+                <tbody>
+                  <tr v-for="(s, k) in jiuxiaoSource.streaks" :key="k">
+                    <td><b>{{ k==='top1'?'Top1肖':k==='top2'?'Top2肖':k==='top3'?'Top3肖':('≥'+k.slice(2)+'票') }}</b></td>
+                    <td style="color:var(--ok);font-weight:700">{{ s.max_hit_streak }}</td>
+                    <td style="color:var(--warn);font-weight:700">{{ s.max_miss_streak }}</td>
+                    <td :style="s.cur_streak>0?'color:var(--ok)':s.cur_streak<0?'color:var(--warn)':'color:var(--ink2)'">{{ s.cur_streak>0?'连中'+s.cur_streak:s.cur_streak<0?'连亏'+(-s.cur_streak):'-' }}</td>
+                    <td style="color:var(--ok)">{{ s.max_profit>=0?'+':'' }}{{ s.max_profit }}</td>
+                    <td style="color:var(--warn)">{{ s.max_loss }}</td>
+                    <td>{{ s.max_drawdown }}</td>
+                    <td :style="s.roi>=0?'color:var(--ok)':'color:var(--warn)'">{{ s.roi }}%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 按月/按周趋势监测 -->
+          <div v-if="jiuxiaoSource.timelines" style="margin-bottom:12px">
+            <div style="font-size:13px;font-weight:700;margin-bottom:6px">📅 按月 / 按周趋势监测（判断是否继续跟踪）</div>
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+              <select v-model="jiuxiaoTlKey" style="padding:5px 10px;font-size:13px;border:1px solid var(--line);border-radius:6px;background:#fff">
+                <option v-for="(tl, k) in jiuxiaoSource.timelines" :key="k" :value="k">{{ tl.label }}</option>
+              </select>
+              <button class="btn btn-sm" :style="jiuxiaoTlView==='month'?'background:var(--warn);color:#fff':'background:transparent;color:var(--ink2)'" @click="jiuxiaoTlView='month'">月</button>
+              <button class="btn btn-sm" :style="jiuxiaoTlView==='week'?'background:var(--warn);color:#fff':'background:transparent;color:var(--ink2)'" @click="jiuxiaoTlView='week'">周</button>
+            </div>
+            <div v-if="jiuxiaoTlConclusion" style="padding:8px 12px;border-radius:6px;margin-bottom:8px;font-size:12px" :style="jiuxiaoTlConclusion.level==='ok'?'background:#f0fdf4;color:#166534':jiuxiaoTlConclusion.level==='warn'?'background:#fef3c7;color:#b45309':'background:#fee2e2;color:#dc2626'">
+              {{ jiuxiaoTlConclusion.text }}
+            </div>
+            <div class="table-scroll" style="max-height:300px">
+              <table class="data">
+                <thead><tr><th>{{ jiuxiaoTlView==='month'?'月份':'周' }}</th><th>命中</th><th>命中率</th><th>盈亏</th><th>ROI</th></tr></thead>
+                <tbody>
+                  <tr v-for="m in jiuxiaoTlData" :key="m.key">
+                    <td style="font-family:Roboto Mono,monospace">{{ m.key }}</td>
+                    <td>{{ m.hits }}/{{ m.total }}</td>
+                    <td>{{ m.hit_rate }}%</td>
+                    <td :style="m.profit>=0?'color:var(--ok);font-weight:700':'color:var(--warn);font-weight:700'">{{ m.profit>=0?'+':'' }}{{ m.profit }}</td>
+                    <td :style="m.roi>=0?'color:var(--ok)':'color:var(--warn)'">{{ m.roi }}%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 逐期列表 -->
+          <div class="table-scroll" style="max-height:460px">
+            <table class="data">
+              <thead><tr>
+                <th>期</th><th>日期</th><th>开奖</th>
+                <th v-for="src in jiuxiaoSource.sources" :key="src" style="min-width:64px">{{ src.replace('九肖','') }}</th>
+                <th>Top1肖(票)</th><th>命中</th>
+              </tr></thead>
+              <tbody>
+                <tr v-for="r in jiuxiaoSourceRecords" :key="r.date">
+                  <td style="font-family:Roboto Mono,monospace">{{ r.period }}</td>
+                  <td style="font-family:Roboto Mono,monospace">{{ r.date.slice(5) }}</td>
+                  <td><span v-if="r.pending" style="color:var(--ink2)">待开</span><span v-else><b>{{ pad(r.open_num) }}</b><span style="color:var(--ink2)">{{ r.open_zodiac }}</span></span></td>
+                  <td v-for="src in jiuxiaoSource.sources" :key="src">
+                    <span v-for="z in r.source_zodiacs[src]" :key="z" class="tag" :style="z===r.open_zodiac?'background:#f0fdf4;color:#166534;border:1px solid #86efac':'background:#f3efe5;color:var(--ink2);border:1px solid var(--line)'" style="font-size:10px;margin:1px;padding:1px 4px">{{ z }}</span>
+                  </td>
+                  <td><b>{{ r.top1 }}</b><span style="color:var(--ink2)">({{ r.top1_votes }})</span></td>
+                  <td :style="r.pending?'color:var(--ink2)':(r.top1===r.open_zodiac?'color:var(--ok);font-weight:700':'color:var(--warn)')">{{ r.pending?'待开':(r.top1===r.open_zodiac?'✓中':'✗') }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <!-- 刷新加载动画弹框 -->
+        <div class="modal-mask" v-if="jiuxiaoLoading" style="z-index:200">
+          <div class="modal" style="max-width:240px;text-align:center;padding:32px 24px">
+            <div class="spinner" style="width:36px;height:36px;border-width:3px;border-color:rgba(30,58,95,.2);border-top-color:#1e3a5f;margin:0 auto 14px"></div>
+            <div style="font-size:14px;color:#1e3a5f;font-weight:600">加载中…</div>
+          </div>
+        </div>
+      </template>
+
       <template v-if="cur==='/sizu'">
         <div class="topbar"><h2>四组汇 · 好运4组号码投票</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
 
@@ -3050,7 +3349,7 @@ table.data tr.warn td{background:var(--warnbg)}
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <div v-for="g in sizuVoteGroups" :key="g.votes" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;min-width:120px">
                 <div style="font-size:11px;color:var(--ink2);margin-bottom:4px">{{ g.votes }} 票（{{ g.nums.length }}号）</div>
-                <div style="font-family:Roboto Mono,monospace;font-size:14px;font-weight:700">{{ g.nums.map(n=>pad(n)).join('.') }}</div>
+                <div style="font-family:Roboto Mono,monospace;font-size:14px;font-weight:700;word-break:break-all">{{ g.nums.map(n=>pad(n)).join('.') }}</div>
               </div>
             </div>
             <!-- 4组来源号码卡片 -->
@@ -3059,9 +3358,9 @@ table.data tr.warn td{background:var(--warnbg)}
               <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">
                 <div v-for="name in sizu.sources" :key="name" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fbfaf6">
                   <div style="font-size:11px;color:var(--ink2);margin-bottom:4px">{{ name }}（{{ (sizuLatest.source_nums[name]||[]).length }}码）</div>
-                  <div style="font-family:Roboto Mono,monospace;font-size:14px;font-weight:700;color:#1e3a5f">
+                  <div style="font-family:Roboto Mono,monospace;font-size:14px;font-weight:700;color:#1e3a5f;word-break:break-all">
                     <template v-for="(n, i) in (sizuLatest.source_nums[name]||[])" :key="n">
-                      <span v-if="i>0">.</span><span :style="(!sizuLatest.pending && sizuLatest.open_num===n) ? 'background:#1890ff;color:#fff;font-weight:800;padding:1px 4px;border-radius:4px' : ''">{{ pad(n) }}</span>
+                      <span v-if="i>0">.</span><span :style="(!sizuLatest.pending && sizuLatest.open_num===n) ? 'background:#1890ff;color:#fff;font-weight:800;padding:1px 4px;border-radius:4px;white-space:nowrap' : 'white-space:nowrap'">{{ pad(n) }}</span>
                     </template>
                   </div>
                 </div>
@@ -3240,7 +3539,7 @@ table.data tr.warn td{background:var(--warnbg)}
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">
               <div v-for="g in sizuOrder.guide.plans" :key="g.key" style="border:2px solid #16a34a;border-radius:6px;padding:8px;background:#f0fdf4">
                 <div style="font-size:13px;font-weight:700;margin-bottom:4px">{{ g.name }}</div>
-                <div style="font-family:Roboto Mono,monospace;font-size:15px;font-weight:700;color:#1e3a5f">{{ g.picks_str || '空仓' }}</div>
+                <div style="font-family:Roboto Mono,monospace;font-size:15px;font-weight:700;color:#1e3a5f;word-break:break-all">{{ g.picks_str || '空仓' }}</div>
                 <div style="font-size:12px;color:var(--ink2);margin-top:4px">买{{ g.N }}号 · 投入{{ g.invest }}元</div>
               </div>
             </div>
@@ -3256,7 +3555,7 @@ table.data tr.warn td{background:var(--warnbg)}
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <div v-for="g in sizuChipGroups" :key="g.amount" style="border:1px solid var(--line);border-radius:6px;padding:8px;background:#fbfaf6;min-width:150px">
                 <div style="font-size:11px;color:var(--ink2);margin-bottom:4px">{{ g.amount }}元（{{ g.nums.length }}号）</div>
-                <div style="font-family:Roboto Mono,monospace;font-size:13px;font-weight:700">{{ g.nums.map(n=>pad(n)).join('.') }}</div>
+                <div style="font-family:Roboto Mono,monospace;font-size:13px;font-weight:700;word-break:break-all">{{ g.nums.map(n=>pad(n)).join('.') }}</div>
                 <button class="btn btn-sm" @click="copySizuGroup(g)" style="margin-top:6px;padding:2px 8px;font-size:11px">📋 复制号码</button>
               </div>
             </div>
@@ -3817,7 +4116,7 @@ table.data tr.warn td{background:var(--warnbg)}
             </div>
           </template>
 <template v-if="cur==='/predictsite'">
-        <div class="topbar"><h2>预测采集 · 4家预测数据来源</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+        <div class="topbar"><h2>预测采集 · 13家预测数据来源</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
         <div class="card">
           <div class="card-title">🌐 采集站点配置
             <span style="float:right;display:inline-flex;align-items:center;gap:8px">
@@ -3838,6 +4137,24 @@ table.data tr.warn td{background:var(--warnbg)}
             <button class="btn btn-sm" :class="{loading:fetchingSiteKey===s.site_key}" :disabled="!!fetchingSiteKey || fetchingAll" @click="fetchSite(s.site_key, s.fetch_period)" style="padding:6px 14px;background:var(--warn);color:#fff;border:none;border-radius:8px;font-size:12px"><span v-if="fetchingSiteKey===s.site_key" class="spinner"></span>{{ fetchingSiteKey===s.site_key ? '采集中…' : '一键采集' }}</button>
             <span style="font-size:11px;color:#b8b0a0" v-if="s.last_fetch_time">{{ s.last_status==='ok'?'✅':'❌' }} {{ s.last_fetch_time }}</span>
           </div>
+        </div>
+        <div class="card">
+          <div class="card-title">🧹 链接清理（滞留 tab）
+            <span style="float:right;display:inline-flex;gap:8px">
+              <button class="btn btn-sm" :class="{loading:tabsLoading}" :disabled="tabsLoading" @click="loadCdpTabs" style="padding:4px 12px;font-size:12px;background:var(--btn2);color:#fff;border:none;border-radius:8px"><span v-if="tabsLoading" class="spinner"></span>{{ tabsLoading ? '提取中…' : '🔍 提取链接' }}</button>
+              <button class="btn btn-sm" v-if="cdpTabs.length" @click="closeAllCdpTabs" style="padding:4px 12px;font-size:12px;background:#dc2626;color:#fff;border:none;border-radius:8px">🗑 删除全部</button>
+            </span>
+          </div>
+          <div style="font-size:12px;color:var(--ink2);margin-bottom:10px">每次采集会打开新 tab 且不关闭，长时间累积导致实例卡死、启动失败。这里可提取所有滞留链接（<b>自动去重</b>）并删除。</div>
+          <div v-if="tabsSummary" style="font-size:12px;color:var(--warn);margin-bottom:8px">{{ tabsSummary }}</div>
+          <div v-if="cdpTabs.length" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">
+            <div v-for="(t,i) in cdpTabs" :key="t.id" style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:12px">
+              <span style="color:#b8b0a0;font-family:'Roboto Mono',monospace">{{ i+1 }}</span>
+              <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="t.url">{{ t.url }}</span>
+              <button class="btn btn-sm" @click="closeCdpTabs([t.id])" style="padding:2px 10px;font-size:11px;background:#f3efe5;border:1px solid var(--line);border-radius:6px">删除</button>
+            </div>
+          </div>
+          <div v-else style="color:#b8b0a0;text-align:center;padding:20px;font-size:13px">{{ tabsLoaded ? '✅ 无滞留链接（干净）' : '点「🔍 提取链接」查看当前实例滞留的 tab' }}</div>
         </div>
         <div class="card">
           <div class="card-title">📜 采集日志 <button class="btn btn-sm" @click="loadFetchLogs()" style="float:right;font-size:12px">🔄 刷新</button></div>
@@ -4006,6 +4323,166 @@ table.data tr.warn td{background:var(--warnbg)}
           <button class="btn btn-primary btn-sm" style="margin-top:14px" @click="saveRoleMenus">保存权限</button>
         </div>
       </template>
+      <template v-if="cur==='/realorder'">
+        <div class="topbar"><h2>真实下单台账</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+        <div class="card">
+          <div style="font-size:13px;color:var(--ink2);margin-bottom:10px">从 number-counter「📤 上报本期下单」同步的真实下单，按开奖期数记录<b style="color:var(--ok)">命中号</b>（=开奖号，赢 47 倍该号筹码）与<b style="color:var(--warn)">未命中号</b>（其余）。</div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+            <input type="date" v-model="realOrderFrom" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
+            <span style="font-size:12px;color:var(--ink2)">~</span>
+            <input type="date" v-model="realOrderTo" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
+            <button class="btn btn-sm" @click="loadRealOrder(realOrderFrom, realOrderTo)" style="padding:4px 10px;font-size:12px">🔍 查询</button>
+            <button class="btn btn-sm" @click="realOrderFrom='';realOrderTo='';loadRealOrder('','')" style="padding:4px 10px;font-size:12px">全部</button>
+            <button class="btn btn-sm" @click="loadRealOrder(realOrderFrom, realOrderTo, realOrderType)" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
+            <button class="btn btn-sm" @click="realOrderRegen()" :disabled="realOrderRegenLoading" style="padding:4px 10px;font-size:12px;background:#f59e0b;color:#fff;border:none">{{ realOrderRegenLoading ? '重建中…' : '🛠️ 手动重建' }}</button>
+            <span style="font-size:12px;color:var(--ink2)">快捷：</span>
+            <button class="btn btn-sm" @click="setRealOrderRange('week')" style="padding:4px 10px;font-size:12px">本周</button>
+            <button class="btn btn-sm" @click="setRealOrderRange('month')" style="padding:4px 10px;font-size:12px">本月</button>
+            <button class="btn btn-sm" @click="setRealOrderRange('lastmonth')" style="padding:4px 10px;font-size:12px">上月</button>
+            <button class="btn btn-sm" @click="setRealOrderRange('year')" style="padding:4px 10px;font-size:12px">今年</button>
+            <span style="font-size:12px;color:var(--ink2)">类型：</span>
+            <select v-model="realOrderType" @change="loadRealOrder(realOrderFrom, realOrderTo, realOrderType)" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
+              <option value="">全部类型</option>
+              <option value="zodiac">肖汇</option>
+              <option value="jiuxiao">九肖</option>
+              <option value="sizu">四组</option>
+              <option value="highexcess">高超额</option>
+              <option value="votepick">投票选号</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+            <button class="btn btn-sm" :style="realOrderType===''?'background:var(--warn);color:#fff':'background:transparent;color:var(--ink2)'" @click="realOrderType='';loadRealOrder(realOrderFrom, realOrderTo, '')">全部</button>
+            <button class="btn btn-sm" :style="realOrderType==='zodiac'?'background:var(--warn);color:#fff':'background:transparent;color:var(--ink2)'" @click="realOrderType='zodiac';loadRealOrder(realOrderFrom, realOrderTo, 'zodiac')">肖汇</button>
+            <button class="btn btn-sm" :style="realOrderType==='jiuxiao'?'background:var(--warn);color:#fff':'background:transparent;color:var(--ink2)'" @click="realOrderType='jiuxiao';loadRealOrder(realOrderFrom, realOrderTo, 'jiuxiao')">九肖</button>
+            <button class="btn btn-sm" :style="realOrderType==='sizu'?'background:var(--warn);color:#fff':'background:transparent;color:var(--ink2)'" @click="realOrderType='sizu';loadRealOrder(realOrderFrom, realOrderTo, 'sizu')">四组</button>
+            <button class="btn btn-sm" :style="realOrderType==='highexcess'?'background:var(--warn);color:#fff':'background:transparent;color:var(--ink2)'" @click="realOrderType='highexcess';loadRealOrder(realOrderFrom, realOrderTo, 'highexcess')">高超额</button>
+            <button class="btn btn-sm" :style="realOrderType==='votepick'?'background:var(--warn);color:#fff':'background:transparent;color:var(--ink2)'" @click="realOrderType='votepick';loadRealOrder(realOrderFrom, realOrderTo, 'votepick')">投票选号</button>
+          </div>
+          <div v-if="realOrder && realOrder.type_summary && realOrder.type_summary.length" style="margin-bottom:12px">
+            <div style="font-size:12px;font-weight:700;margin-bottom:6px">📊 各抽取类型命中率 / 盈亏</div>
+            <div class="table-scroll" style="max-height:220px">
+              <table class="data">
+                <thead><tr><th>类型</th><th>期数</th><th>命中</th><th>命中率</th><th>盈亏</th><th>ROI</th></tr></thead>
+                <tbody>
+                  <tr v-for="t in realOrder.type_summary" :key="t.type">
+                    <td style="font-weight:700">{{ orderTypeLabel(t.type) }}</td>
+                    <td>{{ t.count }}</td>
+                    <td>{{ t.hits }}/{{ t.settled }}</td>
+                    <td :style="t.hit_rate>=50?'color:var(--ok);font-weight:700':'color:var(--ink2)'">{{ t.hit_rate }}%</td>
+                    <td :style="t.profit>=0?'color:var(--ok);font-weight:700':'color:var(--warn);font-weight:700'">{{ t.profit>=0?'+':'' }}{{ t.profit }}</td>
+                    <td :style="t.roi>=0?'color:var(--ok);font-weight:700':'color:var(--warn);font-weight:700'">{{ t.roi>=0?'+':'' }}{{ t.roi }}%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div v-if="realOrder" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:10px;background:#fff;border:1px solid var(--line);border-radius:8px">
+            <div style="flex:1;min-width:80px;text-align:center">
+              <div style="font-size:11px;color:var(--ink2)">总投入</div>
+              <div style="font-size:17px;font-weight:800">{{ realOrder.summary.invest.toLocaleString() }}</div>
+            </div>
+            <div style="flex:1;min-width:80px;text-align:center">
+              <div style="font-size:11px;color:var(--ink2)">总盈亏</div>
+              <div style="font-size:17px;font-weight:800" :style="realOrder.summary.profit>=0?'color:var(--ok)':'color:var(--warn)'">{{ realOrder.summary.profit>=0?'+':'' }}{{ realOrder.summary.profit.toLocaleString() }}</div>
+            </div>
+            <div style="flex:1;min-width:80px;text-align:center">
+              <div style="font-size:11px;color:var(--ink2)">总ROI</div>
+              <div style="font-size:17px;font-weight:800" :style="realOrder.summary.roi>=0?'color:var(--ok)':'color:var(--warn)'">{{ realOrder.summary.roi>=0?'+':'' }}{{ realOrder.summary.roi }}%</div>
+            </div>
+            <div style="flex:1;min-width:80px;text-align:center">
+              <div style="font-size:11px;color:var(--ink2)">命中率</div>
+              <div style="font-size:17px;font-weight:800">{{ realOrder.summary.hit_rate }}%<span style="font-size:10px;font-weight:400;color:var(--ink2)">（{{ realOrder.summary.hits }}/{{ realOrder.settled }}）</span></div>
+            </div>
+            <div style="flex:1;min-width:80px;text-align:center">
+              <div style="font-size:11px;color:var(--ink2)">连中/连亏</div>
+              <div style="font-size:17px;font-weight:800">{{ realOrder.summary.max_hit_streak }} / {{ realOrder.summary.max_miss_streak }}</div>
+            </div>
+            <div style="flex:1;min-width:80px;text-align:center">
+              <div style="font-size:11px;color:var(--ink2)">待结算</div>
+              <div style="font-size:17px;font-weight:800">{{ realOrder.pending }}</div>
+            </div>
+          </div>
+          <div v-if="realOrderRisk" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:10px;background:#fff;border:1px solid var(--line);border-radius:8px">
+            <div style="flex:1;min-width:80px;text-align:center">
+              <div style="font-size:11px;color:var(--ink2)">最大单日亏损</div>
+              <div style="font-size:17px;font-weight:800;color:var(--warn)">{{ realOrderRisk.maxLoss ? realOrderRisk.maxLoss.toLocaleString() : '—' }}</div>
+            </div>
+            <div style="flex:1;min-width:80px;text-align:center">
+              <div style="font-size:11px;color:var(--ink2)">最大连亏天数</div>
+              <div style="font-size:17px;font-weight:800;color:var(--warn)">{{ realOrderRisk.maxLossStreak }} 天</div>
+            </div>
+            <div style="flex:1;min-width:90px;text-align:center">
+              <div style="font-size:11px;color:var(--ink2)">最大连续亏损</div>
+              <div style="font-size:17px;font-weight:800;color:var(--warn)">{{ realOrderRisk.maxLossStreakSum ? realOrderRisk.maxLossStreakSum.toLocaleString() : '—' }}</div>
+            </div>
+            <div style="flex:1;min-width:80px;text-align:center">
+              <div style="font-size:11px;color:var(--ink2)">最大单日盈利</div>
+              <div style="font-size:17px;font-weight:800;color:var(--ok)">{{ realOrderRisk.maxProfit ? '+'+realOrderRisk.maxProfit.toLocaleString() : '—' }}</div>
+            </div>
+            <div style="flex:1;min-width:80px;text-align:center">
+              <div style="font-size:11px;color:var(--ink2)">最大连盈天数</div>
+              <div style="font-size:17px;font-weight:800;color:var(--ok)">{{ realOrderRisk.maxProfitStreak }} 天</div>
+            </div>
+            <div style="flex:1;min-width:90px;text-align:center">
+              <div style="font-size:11px;color:var(--ink2)">最大连续盈利</div>
+              <div style="font-size:17px;font-weight:800;color:var(--ok)">{{ realOrderRisk.maxProfitStreakSum ? '+'+realOrderRisk.maxProfitStreakSum.toLocaleString() : '—' }}</div>
+            </div>
+            <div style="flex:1;min-width:80px;text-align:center">
+              <div style="font-size:11px;color:var(--ink2)">当前{{ realOrderRisk.curLoss>0?'连亏':'连盈' }}</div>
+              <div style="font-size:17px;font-weight:800" :style="realOrderRisk.curLoss>0?'color:var(--warn)':'color:var(--ok)'">{{ realOrderRisk.curLoss>0?realOrderRisk.curLoss:realOrderRisk.curProfit }} 天</div>
+            </div>
+          </div>
+          <div v-if="realOrderDaily && realOrderDaily.length" style="margin-bottom:12px">
+            <div style="font-size:12px;font-weight:700;margin-bottom:6px">📅 每日下单 / 盈亏（按日 · 绿赚红亏）</div>
+            <div class="table-scroll" style="max-height:300px">
+              <table class="data">
+                <thead><tr><th>日期</th><th>下单</th><th>盈亏</th><th>命中</th></tr></thead>
+                <tbody>
+                  <tr v-for="d in realOrderDaily" :key="d.date" :style="d.profit>=0?'':'background:#fff5f5'">
+                    <td style="font-family:Roboto Mono,monospace">{{ d.date.slice(5) }}</td>
+                    <td>{{ d.invest.toLocaleString() }}</td>
+                    <td :style="d.profit>=0?'color:var(--ok);font-weight:800':'color:var(--warn);font-weight:800'">{{ d.profit>=0?'+':'' }}{{ d.profit.toLocaleString() }}</td>
+                    <td>{{ d.hits }}/{{ d.count }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="table-scroll" v-if="realOrder && realOrder.records.length">
+            <table class="data">
+              <thead><tr>
+                <th>类型</th>
+                <th>期号</th>
+                <th>日期</th>
+                <th>下单<br>号数</th>
+                <th>下单号码<br><span style="font-weight:400;font-size:11px">绿=命中</span></th>
+                <th>开奖号</th>
+                <th>命中</th>
+                <th>命中号<br>(47倍)</th>
+                <th>未命中号</th>
+                <th>投入</th>
+                <th>盈亏</th>
+              </tr></thead>
+              <tbody>
+                <tr v-for="r in realOrder.records" :key="r.id">
+                  <td style="font-weight:700;color:var(--ink2)">{{ orderTypeLabel(r.order_type) }}</td>
+                  <td style="font-family:Roboto Mono,monospace">{{ r.period }}</td>
+                  <td style="font-family:Roboto Mono,monospace">{{ r.bet_date ? r.bet_date.slice(5) : '' }}</td>
+                  <td>{{ r.nums.length }}</td>
+                  <td style="word-break:break-all;white-space:normal;min-width:200px"><template v-for="(c, idx) in r.nums" :key="idx"><span :style="r.hit===1 && c.num===r.open_num ? 'color:var(--ok);font-weight:800' : ''">{{ pad(c.num) }}</span><span v-if="idx < r.nums.length-1">.</span></template></td>
+                  <td><b>{{ r.open_num!=null ? pad(r.open_num) : '待开' }}</b></td>
+                  <td :style="r.hit===1?'color:var(--ok);font-weight:700':r.hit===0?'color:var(--warn)':'color:var(--ink2)'">{{ r.hit===1?'✓中':r.hit===0?'✗':'待' }}</td>
+                  <td style="color:var(--ok);font-weight:700">{{ r.hit===1 ? pad(r.open_num) + (r.hit_chip!=null?'（'+r.hit_chip+'）':'') : '—' }}</td>
+                  <td style="color:var(--warn);word-break:break-all;white-space:normal">{{ r.hit!=null && r.miss_nums ? r.miss_nums : (r.hit!=null ? '—' : '待') }}</td>
+                  <td>{{ r.invest }}</td>
+                  <td :style="r.profit!=null?(r.profit>=0?'color:var(--ok)':'color:var(--warn)'):'color:var(--ink2)'">{{ r.profit!=null?(r.profit>=0?'+':'')+r.profit.toLocaleString():'待开' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-else-if="realOrder" style="text-align:center;color:#999;padding:20px">暂无下单记录，去 number-counter 点「📤 上报本期下单」</div>
+        </div>
+      </template>
     </div>
   </div>
 
@@ -4037,6 +4514,24 @@ table.data tr.warn td{background:var(--warnbg)}
       <div class="actions">
         <button class="btn btn-ghost" @click="showAdd=false">取消</button>
         <button class="btn btn-primary" @click="saveAdd">保存并匹配</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 删除确认弹窗 -->
+  <div class="modal-mask" v-if="showDelConfirm" @click.self="showDelConfirm=false" style="z-index:200">
+    <div class="modal" style="max-width:420px">
+      <h3>⚠️ 确认删除</h3>
+      <p style="font-size:14px;color:var(--ink2);margin-bottom:12px">确定删除这条号码数据？删除后不可恢复。</p>
+      <div class="dim-tags" style="margin-bottom:14px" v-if="delTarget">
+        <span class="tag">ID {{ delTarget.id }}</span>
+        <span class="tag">日期 {{ delTarget.record_date }}</span>
+        <span class="tag">号码 <b>{{ pad(delTarget.source_number) }}</b></span>
+        <span class="tag">状态 {{ ['待匹配','已匹配','失败'][delTarget.status] }}</span>
+      </div>
+      <div class="actions">
+        <button class="btn btn-ghost" @click="showDelConfirm=false">取消</button>
+        <button class="btn btn-danger" @click="doRemoveRecord">确认删除</button>
       </div>
     </div>
   </div>
@@ -4342,6 +4837,7 @@ createApp({
     const roles = ref([]); const menus_all = ref([]); const selRoleId = ref(null); const selRoleMenus = ref([]);
     // 弹窗
     const showDetail = ref(false); const detail = ref({});
+    const showDelConfirm = ref(false); const delTarget = ref(null);
     const showAdd = ref(false); const addForm = reactive({ record_date:'', source_number:'', rank_value:null });
     const showCycle = ref(false); const cycleForm = reactive({ id:null, cycle_name:'', start_date:'', is_enable:1, mapping_text:'' });
     const showHistory = ref(false); const histDetail = ref({});
@@ -4506,8 +5002,14 @@ createApp({
         highExcess.value = d;
         highExcessOrder.value = order;
         highExcessConsensus.value = consensus;
-        if (!highExcessPickedFields.value.length && d.daily_fields && d.daily_fields.length) {
-          highExcessPickedFields.value = d.daily_fields.map(x => x.field);
+        if (!highExcessPickedFields.value.length) {
+          const buy = d.buy_fields || [];
+          if (buy.length) {
+            // 默认选中「当天选中的 5 组下单字段」，与逐日明细橙底标注一致
+            highExcessPickedFields.value = buy.map(x => x.field);
+          } else if (d.daily_fields && d.daily_fields.length) {
+            highExcessPickedFields.value = d.daily_fields.map(x => x.field);
+          }
         }
         await loadHighExcessBacktest();
       } catch(e){}
@@ -4668,6 +5170,71 @@ createApp({
     }
     function mg2CancelEdit(){ mg2Editing.value = null; }
 
+    // ====== 多组汇总3（7家预测数据：澳刘/金多/计划/澳六/联盟/大三/49导航）======
+    const mg3Family = ref('澳刘');
+    const mg3Families = ref([]);
+    const mg3Constraints = ref({});
+    const mg3Cols = ref([]);
+    const mg3Rows = ref([]);
+    const mg3Total = ref(0);
+    const mg3Page = ref(1);
+    const mg3Pages = ref(0);
+    const mg3Period = ref('');
+    const mg3DateFrom = ref('');
+    const mg3DateTo = ref('');
+    const mg3HitFamilies = ref([]);
+    const mg3HitPeriods = ref(0);
+    const mg3Editing = ref(null);
+    const mg3EditVal = ref('');
+    async function loadMultiGroup3Meta(){
+      try {
+        const d = await api('GET', '/api/multiGroup3/meta');
+        mg3Families.value = d.families || [];
+        mg3Constraints.value = d.constraints || {};
+      } catch(e){}
+    }
+    async function loadMultiGroup3(){
+      const p = new URLSearchParams({ family: mg3Family.value, page: mg3Page.value, size: 20 });
+      if (mg3Period.value) p.set('period', mg3Period.value);
+      if (mg3DateFrom.value) p.set('date_from', mg3DateFrom.value);
+      if (mg3DateTo.value) p.set('date_to', mg3DateTo.value);
+      try {
+        const d = await api('GET', '/api/multiGroup3/list?' + p.toString());
+        mg3Rows.value = d.rows || [];
+        mg3Cols.value = d.cols || [];
+        mg3Total.value = d.total || 0;
+        mg3Pages.value = d.pages || 0;
+      } catch(e){}
+    }
+    async function loadMultiGroup3Hit(){
+      try {
+        const d = await api('GET', '/api/multiGroup3/hitRate');
+        mg3HitFamilies.value = d.families || [];
+        mg3HitPeriods.value = d.matched_periods || 0;
+      } catch(e){}
+    }
+    function loadMultiGroup3Page(){ loadMultiGroup3Meta(); loadMultiGroup3(); loadMultiGroup3Hit(); }
+    function mg3StartEdit(r, c){
+      mg3Editing.value = { draw_date: r.draw_date, field: c.field };
+      mg3EditVal.value = r[c.field] || '';
+      nextTick(() => {
+        const el = document.getElementById('mg3-edit-input');
+        if (el){ el.focus(); el.select(); }
+      });
+    }
+    async function mg3SaveEdit(){
+      if (!mg3Editing.value) return;
+      const { draw_date, field } = mg3Editing.value;
+      try {
+        await api('POST', '/api/multiGroup3/update', { draw_date, field, value: mg3EditVal.value });
+        toast('已保存');
+        mg3Editing.value = null;
+        loadMultiGroup3();
+        loadMultiGroup3Hit();
+      } catch(e){ toast(e.message); }
+    }
+    function mg3CancelEdit(){ mg3Editing.value = null; }
+
     // ====== 预测采集（4家预测数据来源）======
     const predictSites = ref([]);
     const fetchLogs = ref([]);
@@ -4731,6 +5298,40 @@ createApp({
       } catch(e){ toast(e.message); }
       finally { cdpStarting.value = false; }
     }
+    // —— 链接清理（滞留 tab）：提取 → 去重 → 删除 ——
+    const cdpTabs = ref([]);
+    const tabsLoading = ref(false);
+    const tabsLoaded = ref(false);
+    const tabsSummary = ref('');
+    async function loadCdpTabs(){
+      if (tabsLoading.value) return;
+      tabsLoading.value = true;
+      try {
+        const d = await api('GET', '/api/predictSite/tabs');
+        if (!d.ok) { toast(d.error || '提取失败'); cdpTabs.value = []; }
+        else {
+          cdpTabs.value = d.tabs || [];
+          tabsSummary.value = `共 ${d.total} 个 tab，去重后 ${d.unique} 个（重复 ${d.duplicates} 个）`;
+        }
+        tabsLoaded.value = true;
+      } catch(e){ toast(e.message); }
+      finally { tabsLoading.value = false; }
+    }
+    async function closeCdpTabs(ids){
+      if (!ids || !ids.length) return;
+      try {
+        const r = await api('POST', '/api/predictSite/tabs/close', { ids });
+        toast(`已删除 ${r.closed || 0} 个 tab`);
+        loadCdpTabs();
+      } catch(e){ toast(e.message); }
+    }
+    async function closeAllCdpTabs(){
+      try {
+        const r = await api('POST', '/api/predictSite/tabs/close', { all: true });
+        toast(`已删除 ${r.closed || 0} 个 tab`);
+        loadCdpTabs();
+      } catch(e){ toast(e.message); }
+    }
     function loadPredictSitePage(){ loadPredictSites(); loadFetchLogs(); checkCdpStatus(); }
 
     function routeLoad(){
@@ -4741,9 +5342,11 @@ createApp({
       else if (cur.value === '/dimstats') loadDimStats();
       else if (cur.value === '/multigroup') loadMultiGroupPage();
       else if (cur.value === '/multigroup2') loadMultiGroup2Page();
+      else if (cur.value === '/multigroup3') loadMultiGroup3Page();
       else if (cur.value === '/highexcess') loadHighExcess();
       else if (cur.value === '/tailsummary') loadTailTrack();
       else if (cur.value === '/zodiacsummary') loadZodiacSource();
+      else if (cur.value === '/jiuxiao') loadJiuxiao();
       else if (cur.value === '/sizu') loadSizu();
       else if (cur.value === '/numtrack') loadNumTrack();
       else if (cur.value === '/predictsite') loadPredictSitePage();
@@ -4751,6 +5354,7 @@ createApp({
       else if (cur.value === '/config') loadConfig();
       else if (cur.value === '/users') loadUsers();
       else if (cur.value === '/roles') loadRoles();
+      else if (cur.value === '/realorder') loadRealOrder();
     }
 
     async function loadDash(){
@@ -5488,6 +6092,124 @@ createApp({
         return { level: 'bad', text: `❌ 建议暂停：最近4${label}累计 ${recent_profit>=0?'+':''}${recent_profit}（仅${positive_cnt}/4 个${label}为正），全期 ${all_profit>=0?'+':''}${all_profit}，趋势走弱。` };
       }
     });
+    // ====== 九肖投票（10来源：诸葛/风云/米老/澳刘/金多/计划/澳六/联盟/大三/49导航）======
+    const jiuxiaoSource = ref({ sources: [], records: [], summary: {}, threshold_analysis: [], total_periods: 0, miss_stats: [] });
+    const jiuxiaoLoading = ref(false);
+    let _jiuxiaoLoadDepth = 0;
+    function _jiuxiaoLoadBegin() { _jiuxiaoLoadDepth++; jiuxiaoLoading.value = true; }
+    function _jiuxiaoLoadEnd() { _jiuxiaoLoadDepth--; if (_jiuxiaoLoadDepth <= 0) { _jiuxiaoLoadDepth = 0; jiuxiaoLoading.value = false; } }
+    async function loadJiuxiao() {
+      _jiuxiaoLoadBegin();
+      try {
+        jiuxiaoSource.value = await api('GET', '/api/jiuxiao/overview');
+        const recs = jiuxiaoSource.value.records || [];
+        if (!jiuxiaoQueryDate.value && recs.length) jiuxiaoQueryDate.value = recs[recs.length - 1].date;
+      } catch (e) {
+        jiuxiaoSource.value = { sources: [], records: [], summary: {}, threshold_analysis: [], total_periods: 0, miss_stats: [] };
+      } finally {
+        _jiuxiaoLoadEnd();
+      }
+    }
+    const jiuxiaoQueryDate = ref('');
+    const jiuxiaoSourceRecords = computed(() => [...(jiuxiaoSource.value.records || [])].reverse());
+    const jiuxiaoQueryRec = computed(() => {
+      const recs = jiuxiaoSource.value.records || [];
+      if (!recs.length) return null;
+      const d = jiuxiaoQueryDate.value;
+      if (d) return recs.find(r => r.date === d) || null;
+      return recs[recs.length - 1];
+    });
+    const jiuxiaoQueryGroups = computed(() => {
+      const rec = jiuxiaoQueryRec.value;
+      if (!rec || !rec.votes) return [];
+      const byVotes = {};
+      for (const [z, v] of Object.entries(rec.votes)) {
+        if (!v || v <= 0) continue;
+        (byVotes[v] = byVotes[v] || []).push(z);
+      }
+      return Object.keys(byVotes).map(Number).sort((a, b) => b - a).map(v => ({
+        votes: v,
+        zodiacs: byVotes[v],
+      }));
+    });
+    function copyJiuxiaoGroup(g) {
+      copyText(g.zodiacs.join(''), g.votes + '票生肖');
+    }
+    // 生肖→号码映射（与后端 DEFAULT_ZODIAC 一致，固定口径）
+    const JIUXIAO_ZODIAC_NUMS = {
+      '马': [1,13,25,37,49], '蛇': [2,14,26,38], '龙': [3,15,27,39],
+      '兔': [4,16,28,40], '虎': [5,17,29,41], '牛': [6,18,30,42],
+      '鼠': [7,19,31,43], '猪': [8,20,32,44], '狗': [9,21,33,45],
+      '鸡': [10,22,34,46], '猴': [11,23,35,47], '羊': [12,24,36,48],
+    };
+    function copyJiuxiaoGroupNums(g) {
+      const nums = [];
+      for (const z of g.zodiacs) for (const n of (JIUXIAO_ZODIAC_NUMS[z] || [])) nums.push(n);
+      nums.sort((a, b) => a - b);
+      copyText(nums.map(n => pad(n)).join('.'), g.votes + '票号码');
+    }
+    const jiuxiaoTlKey = ref('ge2');
+    const jiuxiaoTlView = ref('month');
+    const jiuxiaoTlData = computed(() => {
+      const tl = (jiuxiaoSource.value.timelines || {})[jiuxiaoTlKey.value];
+      if (!tl) return [];
+      return jiuxiaoTlView.value === 'month' ? (tl.monthly || []) : (tl.weekly || []);
+    });
+    const jiuxiaoTlConclusion = computed(() => {
+      const data = jiuxiaoTlData.value;
+      if (!data.length) return null;
+      const recent = data.slice(-4);
+      const recent_profit = recent.reduce((s, x) => s + x.profit, 0);
+      const positive_cnt = recent.filter(x => x.profit > 0).length;
+      const all_profit = data.reduce((s, x) => s + x.profit, 0);
+      const label = jiuxiaoTlView.value === 'month' ? '月' : '周';
+      if (recent_profit > 0 && all_profit > 0) {
+        return { level: 'ok', text: `✅ 可继续跟踪：最近4${label}累计 ${recent_profit>=0?'+':''}${recent_profit}（${positive_cnt}/4 个${label}为正），全期 ${all_profit>=0?'+':''}${all_profit}，趋势走强。` };
+      } else if (recent_profit > 0) {
+        return { level: 'warn', text: `⚠️ 观察：最近4${label}转正 ${recent_profit>=0?'+':''}${recent_profit}（${positive_cnt}/4 个${label}为正），但全期仍 ${all_profit>=0?'+':''}${all_profit}，样本不足需继续观察。` };
+      } else {
+        return { level: 'bad', text: `❌ 建议暂停：最近4${label}累计 ${recent_profit>=0?'+':''}${recent_profit}（仅${positive_cnt}/4 个${label}为正），全期 ${all_profit>=0?'+':''}${all_profit}，趋势走弱。` };
+      }
+    });
+    // ====== 九肖 命中色卡走势 + AI 演算 ======
+    const jiuxiaoAiStrategy = ref('top1');
+    const jiuxiaoAi = ref('');
+    const jiuxiaoAiLoading = ref(false);
+    const jiuxiaoAiError = ref('');
+    const jiuxiaoColorSeq = computed(() => {
+      const recs = (jiuxiaoSource.value.records || []);
+      const st = jiuxiaoAiStrategy.value;
+      return recs.slice(-36).map(r => {
+        if (r.pending) return { date: r.date, period: r.period, top1: r.top1, top1_votes: r.top1_votes, open: null, hit: null };
+        const picks = st === 'top2' ? [r.top1, r.top2] : st === 'top3' ? [r.top1, r.top2, r.top3] : [r.top1];
+        return { date: r.date, period: r.period, top1: r.top1, top1_votes: r.top1_votes, open: r.open_zodiac, hit: picks.includes(r.open_zodiac) };
+      });
+    });
+    const jiuxiaoMatrix = computed(() => {
+      const recs = (jiuxiaoSource.value.records || []);
+      const sources = jiuxiaoSource.value.sources || [];
+      return recs.slice(-48).reverse().map(r => {
+        const cells = sources.map(src => {
+          const zs = (r.source_zodiacs && r.source_zodiacs[src]) || [];
+          if (r.pending) return 'pending';
+          if (!zs.length) return 'none';
+          return zs.includes(r.open_zodiac) ? 'hit' : 'miss';
+        });
+        const missCount = r.pending ? null : cells.filter(c => c === 'miss').length;
+        return { date: r.date, period: r.period, open: r.pending ? null : r.open_zodiac, cells, missCount };
+      });
+    });
+    async function runJiuxiaoAi() {
+      jiuxiaoAiLoading.value = true;
+      jiuxiaoAiError.value = '';
+      jiuxiaoAi.value = '';
+      try {
+        const d = await api('GET', '/api/jiuxiao/aiAnalysis?strategy=' + jiuxiaoAiStrategy.value);
+        if (d.ok) jiuxiaoAi.value = d.analysis;
+        else jiuxiaoAiError.value = d.error || '演算失败';
+      } catch (e) { jiuxiaoAiError.value = '演算失败：' + (e.message || e); }
+      finally { jiuxiaoAiLoading.value = false; }
+    }
     // ====== 号码跟踪（4家28栏目 N×5 叠加）======
     const numTrack = ref({ summary: null, n_dist: [], monthly: [], daily: [], bet: 5 });
     const numTrackLoading = ref(false);
@@ -5561,6 +6283,119 @@ createApp({
       catch (e) { reverseChipOrder.value = null; }
       finally { _numTrackLoadEnd(); }
     }
+    const realOrder = ref(null);
+    const realOrderFrom = ref('');
+    const realOrderTo = ref('');
+    const realOrderType = ref('');
+    function orderTypeLabel(t) {
+      return { zodiac: '肖汇', jiuxiao: '九肖', sizu: '四组', highexcess: '高超额', votepick: '投票选号' }[t] || t;
+    }
+    async function loadRealOrder(from, to, type) {
+      try {
+        const p = new URLSearchParams();
+        if (from) p.set('date_from', from);
+        if (to) p.set('date_to', to);
+        if (type) p.set('order_type', type);
+        const q = p.toString();
+        realOrder.value = await api('GET', '/api/realOrder' + (q ? '?' + q : ''));
+      }
+      catch (e) { realOrder.value = null; }
+    }
+    const realOrderRegenLoading = ref(false);
+    async function realOrderRegen() {
+      if (realOrderRegenLoading.value) return;
+      realOrderRegenLoading.value = true;
+      try {
+        const d = await api('POST', '/api/realOrder/regen');
+        if (d && d.ok) {
+          alert('✅ 手动重建完成：\n' + (d.output || ''));
+          await loadRealOrder(realOrderFrom.value, realOrderTo.value, realOrderType.value);
+        } else {
+          alert('❌ ' + ((d && d.error) || '重建失败'));
+        }
+      } catch (e) {
+        alert('❌ 重建请求失败：' + (e && e.message ? e.message : e));
+      } finally {
+        realOrderRegenLoading.value = false;
+      }
+    }
+    // 年月周快捷筛选：本周/本月/上月/今年（保留当前类型筛选）
+    function setRealOrderRange(kind) {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = now.getMonth();
+      const d = now.getDate();
+      const fmt = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      let from = '', to = '';
+      if (kind === 'week') {
+        const day = now.getDay() || 7;  // 周日=7，周一=1
+        from = fmt(new Date(y, m, d - (day - 1)));  // 本周一
+        to = fmt(now);
+      } else if (kind === 'month') {
+        from = fmt(new Date(y, m, 1));
+        to = fmt(now);
+      } else if (kind === 'lastmonth') {
+        from = fmt(new Date(y, m - 1, 1));
+        to = fmt(new Date(y, m, 0));  // 上月末
+      } else if (kind === 'year') {
+        from = fmt(new Date(y, 0, 1));
+        to = fmt(now);
+      }
+      realOrderFrom.value = from;
+      realOrderTo.value = to;
+      loadRealOrder(from, to, realOrderType.value);
+    }
+    // 按日期聚合：每天总下单 + 总盈亏（跨类型，或当前筛选类型）
+    const realOrderDaily = computed(() => {
+      if (!realOrder.value || !realOrder.value.records) return [];
+      const m = {};
+      realOrder.value.records.forEach(r => {
+        if (!m[r.bet_date]) m[r.bet_date] = { date: r.bet_date, invest: 0, profit: 0, hits: 0, count: 0 };
+        m[r.bet_date].invest += r.invest || 0;
+        m[r.bet_date].profit += r.profit || 0;
+        m[r.bet_date].count += 1;
+        if (r.hit === 1) m[r.bet_date].hits += 1;
+      });
+      return Object.values(m).sort((a, b) => b.date.localeCompare(a.date));
+    });
+    // 风险指标：最大单日亏损 / 最大连亏天数（+ 对称盈利指标）— 仅统计 10 月之后
+    const realOrderRisk = computed(() => {
+      const asc = realOrderDaily.value
+        .sort((a, b) => a.date.localeCompare(b.date));
+      if (!asc.length) return null;
+      let maxLoss = 0, maxProfit = 0;
+      let lossDays = 0, profitDays = 0, flatDays = 0;
+      let curLoss = 0, curProfit = 0;
+      let maxLossStreak = 0, maxProfitStreak = 0;
+      let curLossSum = 0, curProfitSum = 0;
+      let maxLossStreakSum = 0, maxProfitStreakSum = 0;
+      for (const d of asc) {
+        if (d.profit < 0) {
+          maxLoss = Math.min(maxLoss, d.profit);
+          lossDays++;
+          curLoss++; curProfit = 0;
+          maxLossStreak = Math.max(maxLossStreak, curLoss);
+          curLossSum += d.profit; curProfitSum = 0;
+          maxLossStreakSum = Math.min(maxLossStreakSum, curLossSum);
+        } else if (d.profit > 0) {
+          maxProfit = Math.max(maxProfit, d.profit);
+          profitDays++;
+          curProfit++; curLoss = 0;
+          maxProfitStreak = Math.max(maxProfitStreak, curProfit);
+          curProfitSum += d.profit; curLossSum = 0;
+          maxProfitStreakSum = Math.max(maxProfitStreakSum, curProfitSum);
+        } else {
+          flatDays++;
+          curLoss = 0; curProfit = 0;
+          curLossSum = 0; curProfitSum = 0;
+        }
+      }
+      return {
+        totalDays: asc.length, lossDays, profitDays, flatDays,
+        maxLoss, maxProfit, maxLossStreak, maxProfitStreak, curLoss, curProfit,
+        maxLossStreakSum, maxProfitStreakSum,
+      };
+    });
     const frontbackAi = ref('');
     const frontbackAiLoading = ref(false);
     const frontbackAiError = ref('');
@@ -5847,6 +6682,12 @@ createApp({
 
     // 匹配
     async function matchOne(r){ try { await api('POST', '/api/number/matchByKnowledge', { recordId: r.id }); toast('匹配成功'); loadRecords(); } catch(e){ toast(e.message); } }
+    async function removeRecord(r){ delTarget.value = r; showDelConfirm.value = true; }
+    async function doRemoveRecord(){
+      const r = delTarget.value;
+      if (!r) return;
+      try { await api('DELETE', '/api/numberRecord/remove', { id: r.id }); toast('已删除'); showDelConfirm.value = false; delTarget.value = null; loadRecords(); loadDash(); } catch(e){ toast(e.message); }
+    }
     async function batchMatch(){
       try {
         const d = await api('POST', '/api/number/batchMatch', { recordIdList: selectedIds.value });
@@ -5977,7 +6818,7 @@ createApp({
       dash, recs, recPage, recTotal, recTotalPages, recPageSize, recFilter, selectedIds, allSelected,
       cycles, histories, dimStats, st, coreSummary, otherSummary, warnOffset, users, roles, menus_all, selRoleId, selRoleMenus,
       dimTab, dimDict, dimCur, curDim, loadDimDict, tagRankStyle, copyTagNumbers,
-      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuLatest, sizuRecordsReversed, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
+      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, realOrder, realOrderFrom, realOrderTo, realOrderType, orderTypeLabel, loadRealOrder, setRealOrderRange, realOrderRegen, realOrderRegenLoading, realOrderDaily, realOrderRisk, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, jiuxiaoSource, loadJiuxiao, jiuxiaoLoading, jiuxiaoQueryDate, jiuxiaoQueryRec, jiuxiaoQueryGroups, jiuxiaoSourceRecords, copyJiuxiaoGroup, copyJiuxiaoGroupNums, jiuxiaoTlKey, jiuxiaoTlView, jiuxiaoTlData, jiuxiaoTlConclusion, jiuxiaoAiStrategy, jiuxiaoAi, jiuxiaoAiLoading, jiuxiaoAiError, jiuxiaoColorSeq, jiuxiaoMatrix, runJiuxiaoAi, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuLatest, sizuRecordsReversed, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
       schemeList, schemeFilter, schemeFilters, schemeScanning, schemeScanMsg, schemeTotal, loadSchemeList, runSchemeScan, runSchemeForward, schemeStatusText, schemeStatusStyle, overfitText, overfitStyle,
       picksList, picksDate, schemeDetailOpen, schemeDetailName, schemeDetailList, schemeDetailLoading, loadSchemePicks, fmtPicks, recentSeqStr, copySchemePicks, copyAllPicks, toggleSchemeDetail,
       featuredList, filteredPicks, showOnlyPicks, schemeDetailSummary, copyFeatured, paperTrade, loadPaperTrade, consensus, loadConsensus, copyConsensus, rolling, loadRolling, showRolling, generalize, loadGeneralize, showGeneralize,
@@ -5985,12 +6826,13 @@ createApp({
       random8, loadRandom8, fixedOrder, loadFixedOrder,
       mgFamily, mgFamilies, mgConstraints, mgCols, mgRows, mgTotal, mgPage, mgPages, mgPeriod, mgDateFrom, mgDateTo, mgHitFamilies, mgHitPeriods, loadMultiGroup, loadMultiGroupPage, mgEditing, mgEditVal, mgStartEdit, mgSaveEdit, mgCancelEdit,
       mg2Family, mg2Families, mg2Constraints, mg2Cols, mg2Rows, mg2Total, mg2Page, mg2Pages, mg2Period, mg2DateFrom, mg2DateTo, mg2HitFamilies, mg2HitPeriods, loadMultiGroup2, loadMultiGroup2Page, mg2Editing, mg2EditVal, mg2StartEdit, mg2SaveEdit, mg2CancelEdit,
+      mg3Family, mg3Families, mg3Constraints, mg3Cols, mg3Rows, mg3Total, mg3Page, mg3Pages, mg3Period, mg3DateFrom, mg3DateTo, mg3HitFamilies, mg3HitPeriods, loadMultiGroup3, loadMultiGroup3Page, mg3Editing, mg3EditVal, mg3StartEdit, mg3SaveEdit, mg3CancelEdit,
       highExcess, highExcessOrder, highExcessConsensus, highExcessLoading, highExcessYearMonth, highExcessSource, highExcessType, highExcessList, highExcessTypeLabel, highExcessDailyFields, highExcessDaily, highExcessBuyFields, highExcessOrderRecords, highExcessOrderSummary, highExcessTypeStat, highExcessConsensusSummary, highExcessConsensusVoteStat, highExcessConsensusRecords, highExcessPickedFields, highExcessCurrent, highExcessPickPeriod, highExcessVoteGroups, highExcessGe2Nums, highExcessAllNums, copyHighExcessVoteGroup, copyHighExcessGe2, copyHighExcessAll, highExcessBacktest, loadHighExcessBacktest, loadHighExcess,
-      predictSites, fetchLogs, fetchLogTotal, fetchLogPage, loadPredictSites, savePredictSite, fetchSite, fetchAllSites, loadFetchLogs, fetchingAll, fetchingSiteKey, cdpRunning, cdpStarting, checkCdpStatus, startCdp,
-      showDetail, detail, showAdd, addForm, showCycle, cycleForm, showHistory, histDetail, showDimTime, dimTime, showUser, userForm,
+      predictSites, fetchLogs, fetchLogTotal, fetchLogPage, loadPredictSites, savePredictSite, fetchSite, fetchAllSites, loadFetchLogs, fetchingAll, fetchingSiteKey, cdpRunning, cdpStarting, checkCdpStatus, startCdp, cdpTabs, tabsLoading, tabsLoaded, tabsSummary, loadCdpTabs, closeCdpTabs, closeAllCdpTabs,
+      showDetail, detail, showDelConfirm, delTarget, showAdd, addForm, showCycle, cycleForm, showHistory, histDetail, showDimTime, dimTime, showUser, userForm,
       dimLabels, pad, doLogin, doLogout, go, loadRecords, loadCycles, loadHistory, loadDimStats,
       sortDim, sortMark, rankStyle, rateColor, loadSignalTrack, rebuildSignalTrack,
-      matchOne, batchMatch, batchMatchAll, toggleAll, openAdd, saveAdd, openDetail, isWarnDim,
+      matchOne, removeRecord, doRemoveRecord, batchMatch, batchMatchAll, toggleAll, openAdd, saveAdd, openDetail, isWarnDim,
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
       openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus
     };
