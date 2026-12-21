@@ -4690,9 +4690,10 @@ JIUXIAO_SOURCES = [
 _TBL_KEYS = {"multi_group_summary": "t1", "multi_group_summary2": "t2", "multi_group_summary3": "t3"}
 
 
-def _compute_jiuxiao_vote():
+def _compute_jiuxiao_vote(start_date=None):
     """九肖投票：三张表全部九肖字段（10 来源）→ 每期生肖投票 → TopN 购买决策 → 命中/盈亏/ROI。
-    口径同「多组肖汇」：每号 1 元，命中赚 47−N、未中亏 N；生肖→号码用 DEFAULT_ZODIAC。"""
+    口径同「多组肖汇」：每号 1 元，命中赚 47−N、未中亏 N；生肖→号码用 DEFAULT_ZODIAC。
+    start_date：跟踪起始日期（含），None=全量历史。"""
     db = get_db()
     m1 = {r["draw_date"]: r for r in db.execute("SELECT * FROM multi_group_summary").fetchall()}
     m2 = {r["draw_date"]: r for r in db.execute("SELECT * FROM multi_group_summary2").fetchall()}
@@ -4708,7 +4709,8 @@ def _compute_jiuxiao_vote():
     db.close()
 
     today_str = date.today().strftime("%Y-%m-%d")
-    dates = sorted(d for d in (set(m1.keys()) | set(m2.keys()) | set(m3.keys())) if d and d <= today_str)
+    dates = sorted(d for d in (set(m1.keys()) | set(m2.keys()) | set(m3.keys()))
+                   if d and d <= today_str and (not start_date or d >= start_date))
     zodiac_map = DEFAULT_ZODIAC
     maxv = len(JIUXIAO_SOURCES)
 
@@ -4960,12 +4962,20 @@ def jiuxiao_overview(user=Header(None, alias="authorization")):
     return _compute_jiuxiao_vote()
 
 
+# 九肖下单方案「跟踪」起始日期（用户拍板：只从该日起跟踪，不看更早历史）
+JIUXIAO_TRACK_START = "2026-11-16"
+
+
 def _jiuxiao_plans():
     """下单方案推荐：Top1~5 肖 + ≥2~10 票，按「收益风险比（卡玛比率）」从高到低排序。
-    排序规则：① 正 ROI 且样本充足（≥80期）在前，按卡玛比率降序；② 正 ROI 但样本偏少次之；
-    ③ 负 ROI（长期负期望）排最后。每个方案附带投入/产出/风险全维度指标。"""
-    vote = _compute_jiuxiao_vote()
+    跟踪口径：只从 JIUXIAO_TRACK_START 起统计（不看更早历史）。
+    排序规则：① 正 ROI 且样本充足在前，按卡玛比率降序；② 正 ROI 但样本偏少次之；
+    ③ 负 ROI（负期望）排最后。每个方案附带投入/产出/风险全维度指标。"""
+    vote = _compute_jiuxiao_vote(start_date=JIUXIAO_TRACK_START)
     streaks = vote.get("streaks", {}) or {}
+    total_periods = vote.get("total_periods", 0)
+    # 样本充足阈值 = 窗口期数 60%（至少 20 期），用于区分「可信」与「样本偏少」
+    sample_threshold = max(20, int(total_periods * 0.6))
 
     def entry(key, label, desc, s):
         total_bet = s.get("total_bet", 0) or 0
@@ -5015,15 +5025,16 @@ def _jiuxiao_plans():
     def sort_key(p):
         # 分组升序（0=正ROI+样本足最优），组内用负值实现降序（卡玛/ROI 越大越靠前）
         if p["roi"] > 0:
-            if p["total"] >= 80:
+            if p["total"] >= sample_threshold:
                 return (0, -p["calmar"])
             return (1, -p["calmar"] * 0.5)
         return (2, -p["roi"])
     plans.sort(key=sort_key)
     for i, p in enumerate(plans, 1):
         p["rank"] = i
-        p["recommended"] = p["roi"] > 0 and p["total"] >= 80
-    return {"total": len(plans), "plans": plans}
+        p["recommended"] = p["roi"] > 0 and p["total"] >= sample_threshold
+    return {"total": len(plans), "plans": plans,
+            "start_date": JIUXIAO_TRACK_START, "total_periods": total_periods}
 
 
 @app.get("/api/jiuxiao/plans")
