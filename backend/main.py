@@ -4472,6 +4472,201 @@ def _compute_zodiac_source_vote():
     }
 
 
+# ============================================================
+# 大小单双来源投票（大小 6 来源 / 单双 8 来源 → 每期投票 → 多数共识 → 命中/盈亏）
+# ============================================================
+SIZE_ODDEVEN_SOURCES = {
+    "size": [
+        {"name": "鬼大小", "table": "multi_group_summary", "col": "gui_size"},
+        {"name": "诸葛大小中特", "table": "multi_group_summary", "col": "zhuge_size"},
+        {"name": "米老大小", "table": "multi_group_summary2", "col": "milao_size"},
+        {"name": "四九大数小数", "table": "multi_group_summary2", "col": "sijiu_size"},
+        {"name": "金多大小", "table": "multi_group_summary3", "col": "jinduo_size"},
+        {"name": "49导航大小", "table": "multi_group_summary3", "col": "sijiu49_size"},
+    ],
+    "oddeven": [
+        {"name": "风云单双", "table": "multi_group_summary", "col": "fengyun_danshuang"},
+        {"name": "聚宝单双", "table": "multi_group_summary2", "col": "jubao_danshuang"},
+        {"name": "米老单双", "table": "multi_group_summary2", "col": "milao_oddeven"},
+        {"name": "大赢单双", "table": "multi_group_summary2", "col": "daying_danshuang"},
+        {"name": "四九单双中特", "table": "multi_group_summary2", "col": "sijiu_danshuang"},
+        {"name": "藏宝金牌单双", "table": "multi_group_summary2", "col": "cangbao_jinpai_danshuang"},
+        {"name": "澳刘单双", "table": "multi_group_summary3", "col": "aoliu_danshuang"},
+        {"name": "金多单双", "table": "multi_group_summary3", "col": "jinduo_danshuang"},
+    ],
+}
+
+
+def _compute_size_oddeven_vote():
+    """大小单双来源投票：大小 6 来源 / 单双 8 来源，每期投票 → 多数共识 → 命中/盈亏。
+    纯只读演算。盈亏口径：单次买多数方（大/单=25号、小/双=24号），每号 1 元，
+    命中赚 47−N、未中亏 N。命中率基线 ≈ 50%（大/单 25/49）。"""
+    db = get_db()
+    tables = {
+        "multi_group_summary": {r["draw_date"]: r for r in db.execute("SELECT * FROM multi_group_summary").fetchall()},
+        "multi_group_summary2": {r["draw_date"]: r for r in db.execute("SELECT * FROM multi_group_summary2").fetchall()},
+        "multi_group_summary3": {r["draw_date"]: r for r in db.execute("SELECT * FROM multi_group_summary3").fetchall()},
+    }
+    opens = {}
+    for r in db.execute("SELECT record_date, source_number FROM number_knowledge_record WHERE status=1").fetchall():
+        sn = r["source_number"]
+        if sn is not None and str(sn).strip() != "":
+            try:
+                opens[r["record_date"]] = int(sn)
+            except Exception:
+                pass
+    db.close()
+
+    def _norm(dim, raw):
+        """预测值归一化：大/小→大数/小数、单/双→单数/双数。空值/None 返回 None。"""
+        if raw is None or str(raw).strip() == "":
+            return None
+        return _TAG_ALIAS[dim].get(str(raw).strip(), str(raw).strip())
+
+    result = {}
+    for kind in ("size", "oddeven"):
+        dim = "big_small" if kind == "size" else "odd_even"
+        order = ["大数", "小数"] if kind == "size" else ["单数", "双数"]
+        sources = SIZE_ODDEVEN_SOURCES[kind]
+        dates = sorted(set().union(*[set(tables[s["table"]].keys()) for s in sources]))
+        records = []
+        for d in dates:
+            row_by_table = {s["table"]: tables[s["table"]].get(d) for s in sources}
+            votes = {}
+            source_vals = {}
+            period = ""
+            for s in sources:
+                row = row_by_table[s["table"]]
+                if row is None:
+                    source_vals[s["name"]] = None
+                    continue
+                if not period and "period" in row.keys():
+                    period = row["period"] or ""
+                v = _norm(dim, row[s["col"]])
+                source_vals[s["name"]] = v
+                if v:
+                    votes[v] = votes.get(v, 0) + 1
+            if not votes:
+                continue
+            o = opens.get(d)
+            pending = o is None
+            open_label = match_labels(o, DEFAULT_ZODIAC)[dim] if not pending else None
+            ranked = sorted(votes.keys(), key=lambda k: (-votes[k], order.index(k) if k in order else 99))
+            top1 = ranked[0]
+            top1_votes = votes[top1]
+            hit = (open_label == top1) if not pending else None
+            N = len(tag_to_nums(dim, top1))
+            records.append({
+                "date": d,
+                "period": period,
+                "open_num": o, "open_label": open_label, "pending": pending,
+                "source_vals": source_vals, "votes": votes,
+                "top1": top1, "top1_votes": top1_votes, "hit": hit, "N": N,
+            })
+
+        hits = 0; total = 0; profit = 0.0; total_bet = 0
+        for rec in records:
+            if rec["pending"] or rec["hit"] is None:
+                continue
+            total += 1; total_bet += rec["N"]
+            if rec["hit"]:
+                hits += 1; profit += (47 - rec["N"])
+            else:
+                profit += -rec["N"]
+        summary = {
+            "hits": hits, "total": total,
+            "hit_rate": round(hits / total * 100, 1) if total else 0,
+            "profit": round(profit, 2),
+            "roi": round(profit / total_bet * 100, 2) if total_bet else 0,
+            "rand_base": round(25.0 / 49.0 * 100, 1),
+        }
+
+        # ===== 跟踪策略演算：投票跟正/跟反 + 上期跟正/跟反（跟正=顺势、跟反=逆势）=====
+        opp = {"大数": "小数", "小数": "大数"} if kind == "size" else {"单数": "双数", "双数": "单数"}
+        acc = {k: {"hits": 0, "total": 0, "profit": 0.0, "total_bet": 0, "E": 0.0, "V": 0.0}
+               for k in ("vote_follow", "vote_reverse", "last_follow", "last_reverse")}
+        prev_open = None
+        for rec in records:
+            if rec["pending"] or rec["open_label"] is None:
+                continue
+            ol = rec["open_label"]
+            bets = {
+                "vote_follow": rec["top1"],
+                "vote_reverse": opp.get(rec["top1"]),
+                "last_follow": prev_open,
+                "last_reverse": opp.get(prev_open) if prev_open else None,
+            }
+            for k, bet in bets.items():
+                if bet is None:
+                    continue
+                N = len(tag_to_nums(dim, bet))
+                p = N / 49.0
+                a = acc[k]
+                a["total"] += 1; a["total_bet"] += N; a["E"] += p; a["V"] += p * (1 - p)
+                if ol == bet:
+                    a["hits"] += 1; a["profit"] += (47 - N)
+                else:
+                    a["profit"] += -N
+            prev_open = ol
+        strategy_labels = {
+            "vote_follow": "投票跟正（买多数）",
+            "vote_reverse": "投票跟反（买少数）",
+            "last_follow": "上期跟正（顺势）",
+            "last_reverse": "上期跟反（逆势）",
+        }
+        strategies = []
+        for k, label in strategy_labels.items():
+            a = acc[k]
+            strategies.append({
+                "key": k, "label": label,
+                "hits": a["hits"], "total": a["total"],
+                "hit_rate": round(a["hits"] / a["total"] * 100, 1) if a["total"] else 0,
+                "profit": round(a["profit"], 2),
+                "roi": round(a["profit"] / a["total_bet"] * 100, 2) if a["total_bet"] else 0,
+                "z": round((a["hits"] - a["E"]) / (a["V"] ** 0.5), 2) if a["V"] > 0 else 0,
+                "rand_base": round(a["E"] / a["total"] * 100, 1) if a["total"] else 0,
+            })
+
+        # ===== 各来源命中率（识别正向来源跟正 / 反向来源跟反）=====
+        source_stats = []
+        for s in sources:
+            sh = 0; st_ = 0; sE = 0.0; sV = 0.0
+            for rec in records:
+                if rec["pending"] or rec["open_label"] is None:
+                    continue
+                v = rec["source_vals"].get(s["name"])
+                if v is None:
+                    continue
+                N = len(tag_to_nums(dim, v))
+                p = N / 49.0
+                st_ += 1; sE += p; sV += p * (1 - p)
+                if v == rec["open_label"]:
+                    sh += 1
+            source_stats.append({
+                "name": s["name"], "hits": sh, "total": st_,
+                "hit_rate": round(sh / st_ * 100, 1) if st_ else 0,
+                "excess": round((sh / st_ - sE / st_) * 100, 1) if st_ else 0,
+                "z": round((sh - sE) / (sV ** 0.5), 2) if sV > 0 else 0,
+            })
+
+        result[kind] = {
+            "sources": [s["name"] for s in sources],
+            "total_periods": len(records),
+            "summary": summary,
+            "strategies": strategies,
+            "source_stats": source_stats,
+            "records": records,
+        }
+    return result
+
+
+@app.get("/api/sizeOddevenSource/overview")
+def size_oddeven_source_overview(user=Header(None, alias="authorization")):
+    """大小单双来源投票总览（大小 6 来源 / 单双 8 来源 → 投票 → 命中/盈亏）。"""
+    require_user(user)
+    return _compute_size_oddeven_vote()
+
+
 @app.get("/api/zodiacSource/overview")
 def zodiac_source_overview(user=Header(None, alias="authorization")):
     """生肖来源投票跟踪总览（4 来源投票 → 购买决策 → 命中/盈亏 + 数据分析）。"""
@@ -4548,6 +4743,8 @@ def _compute_jiuxiao_vote():
             "top1": ranked[0], "top1_votes": votes[ranked[0]],
             "top2": ranked[1], "top2_votes": votes[ranked[1]],
             "top3": ranked[2], "top3_votes": votes[ranked[2]],
+            "top4": ranked[3], "top4_votes": votes[ranked[3]],
+            "top5": ranked[4], "top5_votes": votes[ranked[4]],
         })
 
     def agg(top_n):
@@ -4555,7 +4752,7 @@ def _compute_jiuxiao_vote():
         for rec in records:
             if rec.get("pending"):
                 continue
-            picks = [rec["top1"], rec["top2"], rec["top3"]][:top_n]
+            picks = [rec["top1"], rec["top2"], rec["top3"], rec["top4"], rec["top5"]][:top_n]
             nums = set()
             for z in picks:
                 nums.update(zodiac_map.get(z, []))
@@ -4572,7 +4769,7 @@ def _compute_jiuxiao_vote():
             "profit": round(profit, 2),
             "total_bet": total_bet,
             "roi": round(profit / total_bet * 100, 2) if total_bet else 0,
-            "rand_base": round(sum(len(zodiac_map.get(z, [])) for z in [rec["top1"], rec["top2"], rec["top3"]][:top_n]) / 49 * 100, 1),
+            "rand_base": round(sum(len(zodiac_map.get(z, [])) for z in [rec["top1"], rec["top2"], rec["top3"], rec["top4"], rec["top5"]][:top_n]) / 49 * 100, 1),
         }
 
     threshold_analysis = []
@@ -4648,6 +4845,8 @@ def _compute_jiuxiao_vote():
         "top1": analyze(lambda r: [r["top1"]]),
         "top2": analyze(lambda r: [r["top1"], r["top2"]]),
         "top3": analyze(lambda r: [r["top1"], r["top2"], r["top3"]]),
+        "top4": analyze(lambda r: [r["top1"], r["top2"], r["top3"], r["top4"]]),
+        "top5": analyze(lambda r: [r["top1"], r["top2"], r["top3"], r["top4"], r["top5"]]),
     }
     for n in range(2, maxv + 1):
         streaks[f"ge{n}"] = analyze(lambda r, n=n: [z for z, v in r["votes"].items() if v >= n])
@@ -4745,7 +4944,7 @@ def _compute_jiuxiao_vote():
         "end_date": dates[-1] if dates else "",
         "total_periods": len(records),
         "records": records,
-        "summary": {"top1": agg(1), "top2": agg(2), "top3": agg(3)},
+        "summary": {"top1": agg(1), "top2": agg(2), "top3": agg(3), "top4": agg(4), "top5": agg(5)},
         "threshold_analysis": threshold_analysis,
         "group_profit": group_profit,
         "streaks": streaks,
@@ -4769,6 +4968,10 @@ def _jiuxiao_ai_data(strategy="top1"):
         def picks(r): return [r["top1"], r["top2"]]
     elif strategy == "top3":
         def picks(r): return [r["top1"], r["top2"], r["top3"]]
+    elif strategy == "top4":
+        def picks(r): return [r["top1"], r["top2"], r["top3"], r["top4"]]
+    elif strategy == "top5":
+        def picks(r): return [r["top1"], r["top2"], r["top3"], r["top4"], r["top5"]]
     else:
         def picks(r): return [r["top1"]]
     seq = []
@@ -4803,7 +5006,7 @@ def _jiuxiao_ai_data(strategy="top1"):
         "strategy": strategy,
         "n": n, "hits": hits,
         "hit_rate": round(hits / n * 100, 1) if n else 0,
-        "rand_base": {"top1": 8.3, "top2": 16.7, "top3": 25.0}.get(strategy, 8.3),
+        "rand_base": {"top1": 8.3, "top2": 16.7, "top3": 25.0, "top4": 33.3, "top5": 41.7}.get(strategy, 8.3),
         "max_hit": max_hit, "max_miss": max_miss, "cur_streak": cur,
         "recent": recent,
         "top_zodiacs": [{"zodiac": z, "votes": v} for z, v in top_zodiacs],
@@ -4823,7 +5026,7 @@ def _jiuxiao_ai_analysis(strategy="top1"):
 
     L = []
     L.append("你是六合彩「九肖投票」数据分析助手。数据来自 10 个预测来源（诸葛/风云/米老/澳刘/金多/计划/澳六/联盟/大三/49导航）每天对 12 生肖的九肖预测，投票统计出得票最高的生肖。")
-    L.append(f"策略口径：{ {'top1':'买得票最高 1 个生肖（约4号）','top2':'买得票最高 2 个生肖（约8号）','top3':'买得票最高 3 个生肖（约12号）'}.get(strategy, strategy) }。")
+    L.append(f"策略口径：{ {'top1':'买得票最高 1 个生肖（约4号）','top2':'买得票最高 2 个生肖（约8号）','top3':'买得票最高 3 个生肖（约12号）','top4':'买得票最高 4 个生肖（约16号）','top5':'买得票最高 5 个生肖（约20号）'}.get(strategy, strategy) }。")
     L.append("每号 1 元标准化，赔率 47 倍；命中赚 47−N、未中亏 N（N=买号数）。")
     L.append("")
     L.append("【整体统计】")
@@ -4870,6 +5073,349 @@ def jiuxiao_ai(strategy: str = "top1", user=Header(None, alias="authorization"))
         return {"ok": False, "error": f"AI 演算失败：{e}"}
 
 
+# ── 随机9肖（每天10组随机9肖 → 投票 → 前4肖判中/空，2026-01-01 起，随机基准对照）──
+RANDOM9_START = "2026-01-01"
+RANDOM9_GROUPS = 10    # 每天随机组数
+RANDOM9_PICK = 9       # 每组随机选 9 肖
+RANDOM9_TOP = 4        # 取前 4 肖判断中/空
+
+
+def _random9_groups(date_str):
+    """按日期确定性生成 RANDOM9_GROUPS 组随机 9 肖（同一天永远一致，可复现）。"""
+    seed = int(date_str.replace("-", ""))          # '2026-01-01' → 20260101
+    rnd = random.Random(seed * 7919 + 17)          # 质数扰动，避免与 random8 种子模式撞
+    zl = list(ZODIAC_ORDER)
+    groups = []
+    for _ in range(RANDOM9_GROUPS):
+        g = sorted(rnd.sample(zl, RANDOM9_PICK), key=lambda z: ZODIAC_ORDER.index(z))
+        groups.append(g)
+    return groups
+
+
+def _compute_random9_vote():
+    """随机9肖投票：每天 10 组随机 9 肖 → 生肖投票 → 取前 4 肖（并列按鼠>猪序）→ 对比开奖生肖判中/空。"""
+    db = get_db()
+    cycle_maps = _load_cycle_maps(db)
+    opens = {}
+    for r in db.execute(
+        "SELECT * FROM number_knowledge_record WHERE status=1 AND record_date>=? "
+        "AND source_number IS NOT NULL AND source_number!='' ORDER BY record_date, id",
+        (RANDOM9_START,),
+    ).fetchall():
+        try:
+            n = int(str(r["source_number"]).strip())
+        except Exception:
+            continue
+        if n < 1 or n > 49:
+            continue
+        zm = _map_for(r, cycle_maps)
+        z = _num_to_zodiac(n, zm)
+        if z:
+            opens[r["record_date"]] = {"num": n, "zodiac": z, "zmap": zm}
+    db.close()
+
+    today = date.today().strftime("%Y-%m-%d")
+    dates = sorted(opens.keys())
+    # 追加今天作为「待开」期（今天尚未开奖时），生成当天需购买的4肖
+    if dates and today > dates[-1]:
+        dates.append(today)
+    records = []
+    for d in dates:
+        groups = _random9_groups(d)
+        votes = {z: 0 for z in ZODIAC_ORDER}
+        for g in groups:
+            for z in g:
+                votes[z] += 1
+        # 并列按 鼠>猪 顺序取（ZODIAC_ORDER.index 越小越优先）
+        ranked = sorted(ZODIAC_ORDER, key=lambda z: (-votes[z], ZODIAC_ORDER.index(z)))
+        o = opens.get(d)
+        top = ranked[:RANDOM9_TOP]
+        if o is not None:
+            open_num = o["num"]; open_zodiac = o["zodiac"]; pending = False
+            hit = o["zodiac"] in top
+            zmap = o.get("zmap", DEFAULT_ZODIAC)
+        else:
+            open_num = None; open_zodiac = None; pending = True
+            hit = None
+            zmap = DEFAULT_ZODIAC
+        top_nums = sorted(x for z in top for x in zmap.get(z, []))
+        records.append({
+            "date": d, "open_num": open_num, "open_zodiac": open_zodiac,
+            "pending": pending, "groups": groups, "votes": votes,
+            "top1": ranked[0], "top2": ranked[1], "top3": ranked[2], "top4": ranked[3],
+            "top1_votes": votes[ranked[0]], "top2_votes": votes[ranked[1]],
+            "top3_votes": votes[ranked[2]], "top4_votes": votes[ranked[3]],
+            "top4_votes_list": [votes[ranked[0]], votes[ranked[1]], votes[ranked[2]], votes[ranked[3]]],
+            "top4_list": top, "top4_num_count": len(top_nums), "hit": hit,
+        })
+
+    def agg(top_n):
+        hits = total = 0
+        cur = max_hit = max_miss = 0
+        for rec in records:
+            if rec.get("pending"):
+                continue
+            picks = [rec["top1"], rec["top2"], rec["top3"], rec["top4"]][:top_n]
+            h = rec["open_zodiac"] in picks
+            if h:
+                hits += 1
+                cur = cur + 1 if cur > 0 else 1
+            else:
+                cur = cur - 1 if cur < 0 else -1
+            total += 1
+            max_hit = max(max_hit, cur)
+            max_miss = min(max_miss, cur)
+        return {
+            "hits": hits, "total": total,
+            "hit_rate": round(hits / total * 100, 1) if total else 0,
+            "rand_base": round(top_n / 12 * 100, 1),
+            "max_hit_streak": max_hit, "max_miss_streak": -max_miss, "cur_streak": cur,
+        }
+
+    monthly = {}
+    for rec in records:
+        if rec.get("pending"):
+            continue
+        m = rec["date"][:7]
+        b = monthly.setdefault(m, {"hits": 0, "total": 0})
+        b["total"] += 1
+        if rec["hit"]:
+            b["hits"] += 1
+    monthly_out = [{"month": k, "hits": b["hits"], "total": b["total"],
+                    "hit_rate": round(b["hits"] / b["total"] * 100, 1) if b["total"] else 0}
+                   for k, b in sorted(monthly.items())]
+
+    return {
+        "start_date": dates[0] if dates else "",
+        "end_date": dates[-1] if dates else "",
+        "total_periods": len(records),
+        "groups": RANDOM9_GROUPS, "pick": RANDOM9_PICK, "top": RANDOM9_TOP,
+        "records": records,
+        "summary": {"top1": agg(1), "top2": agg(2), "top3": agg(3), "top4": agg(4)},
+        "monthly": monthly_out,
+    }
+
+
+@app.get("/api/random9/overview")
+def random9_overview(user=Header(None, alias="authorization")):
+    """随机9肖投票总览（每天10组随机9肖 → 投票 → 前4肖判中/空，随机基准对照）。"""
+    require_user(user)
+    return _compute_random9_vote()
+
+
+def _random9_ai_data(strategy="top4"):
+    """收集随机9肖命中走势数据供 AI 分析：每期命中 + 连中连空 + 最近走势 + 生肖投票热度。"""
+    vote = _compute_random9_vote()
+    records = [r for r in vote["records"] if not r.get("pending")]
+    top_n = {"top1": 1, "top2": 2, "top3": 3, "top4": 4}.get(strategy, 4)
+
+    def picks(r):
+        return [r["top1"], r["top2"], r["top3"], r["top4"]][:top_n]
+
+    seq = [{"date": r["date"], "open": r["open_zodiac"], "open_num": r["open_num"],
+            "top1": r["top1"], "top1_votes": r["top1_votes"], "top4_list": r["top4_list"],
+            "hit": r["open_zodiac"] in picks(r)} for r in records]
+    n = len(seq)
+    hits = sum(1 for s in seq if s["hit"])
+    max_hit = cur_hit = max_miss = cur_miss = 0
+    for s in seq:
+        if s["hit"]:
+            cur_hit += 1; cur_miss = 0; max_hit = max(max_hit, cur_hit)
+        else:
+            cur_miss += 1; cur_hit = 0; max_miss = max(max_miss, cur_miss)
+    cur = 0
+    if seq:
+        last = seq[-1]["hit"]
+        for s in reversed(seq):
+            if s["hit"] == last:
+                cur += 1
+            else:
+                break
+        cur = cur if last else -cur
+    latest_votes = records[-1]["votes"] if records else {}
+    top_zodiacs = sorted(latest_votes.items(), key=lambda x: -x[1])[:5]
+    return {
+        "strategy": strategy,
+        "n": n, "hits": hits,
+        "hit_rate": round(hits / n * 100, 1) if n else 0,
+        "rand_base": round(top_n / 12 * 100, 1),
+        "max_hit": max_hit, "max_miss": max_miss, "cur_streak": cur,
+        "recent": seq[-30:],
+        "top_zodiacs": [{"zodiac": z, "votes": v} for z, v in top_zodiacs],
+    }
+
+
+def _random9_ai_analysis(strategy="top4"):
+    """调用 DeepSeek 分析随机9肖命中色卡走势（按钮触发）。"""
+    import json as _json
+    key = _load_deepseek_key()
+    if not key:
+        return {"ok": False, "error": "未配置 DeepSeek API Key"}
+    data = _random9_ai_data(strategy)
+    if not data["n"]:
+        return {"ok": False, "error": "无已开奖数据，无法演算"}
+
+    L = []
+    L.append("你是六合彩「随机9肖」数据复盘助手。数据不是专家预测，而是每天随机生成 10 组 9 肖、投票取前 4 肖、对比开奖生肖判中/空。这是纯随机基准（对照组），用来衡量真实九肖投票是否有超额收益。")
+    L.append(f"策略口径：取前 { {'top1':'1','top2':'2','top3':'3','top4':'4'}.get(strategy,'4') } 肖。")
+    L.append("")
+    L.append("【整体统计】")
+    L.append(f"已开奖 {data['n']} 期，命中 {data['hits']} 次，命中率 {data['hit_rate']}%（随机基线 {data['rand_base']}%）。")
+    L.append(f"最长连中 {data['max_hit']} 期，最长连空 {data['max_miss']} 期，当前{'连中' if data['cur_streak']>0 else '连空'}{abs(data['cur_streak'])} 期。")
+    L.append("")
+    L.append("【最近30期命中色卡走势】（旧→新，✓=中 ✗=空）")
+    for s in data["recent"]:
+        top4 = "".join(s["top4_list"])
+        L.append(f"{s['date']} 前4[{top4}] 开{s['open']} → {'✓中' if s['hit'] else '✗空'}")
+    L.append("")
+    L.append("【最近一期生肖得票 Top5】")
+    for z in data["top_zodiacs"]:
+        L.append(f"{z['zodiac']} {z['votes']} 票")
+    L.append("")
+    L.append("请分点回答（简洁中文，300字内）：")
+    L.append("1. 随机9肖命中走势总结：命中率是否贴近随机基线、连中连空节奏、月度波动。")
+    L.append("2. 与真实九肖投票对比的意义：随机基准命中率约 33%，真实九肖投票若明显高于此才算有 edge。")
+    L.append("3. 诚实提示：这是随机模拟、无预测能力，仅作对照基线，非投注依据。")
+    prompt = "\n".join(L)
+
+    body = _json.dumps({
+        "model": "deepseek-chat",
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.3,
+        "stream": False,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.deepseek.com/chat/completions",
+        data=body,
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+    )
+    resp = _json.loads(urllib.request.urlopen(req, timeout=90).read())
+    content = resp["choices"][0]["message"]["content"]
+    return {"ok": True, "analysis": content, "strategy": strategy}
+
+
+@app.get("/api/random9/aiAnalysis")
+def random9_ai(strategy: str = "top4", user=Header(None, alias="authorization")):
+    """随机9肖命中色卡走势 AI 演算（按钮触发）。"""
+    require_user(user)
+    try:
+        return _random9_ai_analysis(strategy)
+    except Exception as e:
+        return {"ok": False, "error": f"AI 演算失败：{e}"}
+
+
+# ── 随机9肖·追空买入（连续空2期触发买3次，中即停/3空停，3空停后需先中再空2才重触发）──
+def _compute_random9_chase():
+    """追空买入策略：连空2期 → 买3次；中即停、3次全空停；3空停后须先「中」再连空2次才重触发。
+    按月（触发月）+ 按中统计。盈亏口径：每期买前4肖号码、每号1元，命中赚47−N、未中亏N。"""
+    vote = _compute_random9_vote()
+    records = vote["records"]
+
+    rounds = []
+    buying = False
+    buy_left = 0
+    cur = None
+    empty_streak = 0
+    need_middle = False
+
+    for r in records:
+        if r.get("pending"):
+            break
+        hit = r["hit"]
+        n_count = r.get("top4_num_count", 16)
+        if buying:
+            cur["buys"].append({
+                "date": r["date"], "open": r["open_zodiac"], "open_num": r["open_num"],
+                "hit": hit, "num_count": n_count,
+                "pnl": (47 - n_count) if hit else (-n_count),
+            })
+            buy_left -= 1
+            if hit:
+                cur["outcome"] = "中"; cur["hit"] = True
+                rounds.append(cur); cur = None; buying = False
+                empty_streak = 0; need_middle = False
+            elif buy_left == 0:
+                cur["outcome"] = "空"; cur["hit"] = False
+                rounds.append(cur); cur = None; buying = False
+                need_middle = True; empty_streak = 0
+        else:
+            if need_middle:
+                if hit:
+                    need_middle = False; empty_streak = 0
+            else:
+                if hit:
+                    empty_streak = 0
+                else:
+                    empty_streak += 1
+                    if empty_streak == 2:
+                        buying = True; buy_left = 3
+                        cur = {"trigger_date": r["date"], "buys": [], "outcome": "", "hit": None}
+
+    for x in rounds:
+        x["buy_count"] = len(x["buys"])
+        x["profit"] = round(sum(b["pnl"] for b in x["buys"]), 2)
+
+    hits = sum(1 for x in rounds if x["hit"])
+    total = len(rounds)
+    total_profit = round(sum(x["profit"] for x in rounds), 2)
+
+    max_hit = cur_hit = max_miss = cur_miss = 0
+    for x in rounds:
+        if x["hit"]:
+            cur_hit += 1; cur_miss = 0; max_hit = max(max_hit, cur_hit)
+        else:
+            cur_miss += 1; cur_hit = 0; max_miss = max(max_miss, cur_miss)
+
+    monthly = {}
+    for x in rounds:
+        m = x["trigger_date"][:7]
+        b = monthly.setdefault(m, {"rounds": 0, "hits": 0, "profit": 0.0})
+        b["rounds"] += 1
+        b["profit"] += x["profit"]
+        if x["hit"]:
+            b["hits"] += 1
+    monthly_out = [{"month": k, "rounds": b["rounds"], "hits": b["hits"],
+                    "misses": b["rounds"] - b["hits"],
+                    "hit_rate": round(b["hits"] / b["rounds"] * 100, 1) if b["rounds"] else 0,
+                    "profit": round(b["profit"], 2)}
+                   for k, b in sorted(monthly.items())]
+
+    # 今天（最新待开期）当天需购买的4肖 + 追空状态
+    today_info = None
+    pending_recs = [r for r in vote["records"] if r.get("pending")]
+    if pending_recs:
+        pr = pending_recs[-1]
+        if buying:
+            nth = 3 - buy_left + 1
+            state = "buy"; state_text = f"今天买入（第{nth}次）"
+        elif need_middle:
+            state = "wait_middle"; state_text = "3空停后，等一次「中」再连空2期"
+        elif empty_streak == 1:
+            state = "wait_empty1"; state_text = "已空1期，再空1期即触发买入"
+        else:
+            state = "idle"; state_text = "空仓，等连空2期触发"
+        today_info = {
+            "date": pr["date"], "top4": pr["top4_list"], "top4_votes": pr["top4_votes_list"],
+            "state": state, "state_text": state_text, "buying": buying,
+        }
+
+    return {
+        "total_rounds": total, "hits": hits, "misses": total - hits,
+        "hit_rate": round(hits / total * 100, 1) if total else 0,
+        "max_hit_streak": max_hit, "max_miss_streak": max_miss,
+        "total_profit": total_profit,
+        "rounds": rounds, "monthly": monthly_out,
+        "today": today_info,
+    }
+
+
+@app.get("/api/random9/chase")
+def random9_chase(user=Header(None, alias="authorization")):
+    """随机9肖·追空买入策略（连空2期买3次，中停/3空停，按月+按中统计）。"""
+    require_user(user)
+    return _compute_random9_chase()
+
+
 # ── 四组汇（好运八一~八四 4 来源 → 号码投票 → 全方案扫描 → 按盈利降序）──
 SIZU_SOURCES = [
     {"name": "好运八一", "table": "multi_group_summary", "col": "haoyun_81"},
@@ -4877,6 +5423,94 @@ SIZU_SOURCES = [
     {"name": "好运八三", "table": "multi_group_summary", "col": "haoyun_83"},
     {"name": "好运八四", "table": "multi_group_summary", "col": "haoyun_84"},
 ]
+
+
+def _compute_chase_cycle(records, name, per_num=10, n_nums=8, payout_mult=47, cycle_len=6, incr_per_stop=0):
+    """6期追号循环演算：每期买 name 的 n_nums 码、每号 per_num 元；
+    命中后下一期重新计起点；cycle_len 期都不中→止损、下一期重新开循环。
+    incr_per_stop>0 时为连损递增：每连续止损一次每号 +incr_per_stop，命中后归零回 per_num。纯只读回测。"""
+    seq = [
+        r["open_num"] is not None and r["open_num"] in r["source_nums"].get(name, [])
+        for r in records
+    ]
+    cyc = []
+    i = 0
+    n = len(seq)
+    streak = 0  # 连续止损次数
+    while i < n:
+        per = per_num + incr_per_stop * streak  # 本轮每号下注
+        k = 0
+        while k < cycle_len and i + k < n:
+            k += 1
+            if seq[i + k - 1]:
+                break
+        hit_k = k if (k > 0 and seq[i + k - 1]) else None
+        if hit_k is not None:
+            profit = payout_mult * per - per * n_nums * hit_k
+            status = "hit"
+            streak = 0
+        elif k == cycle_len:
+            profit = -per * n_nums * cycle_len
+            status = "stop"
+            streak += 1
+        else:
+            profit = -per * n_nums * k
+            status = "pending"
+        cyc.append({
+            "start": records[i]["period"],
+            "end": records[i + k - 1]["period"],
+            "start_date": records[i]["date"],
+            "end_date": records[i + k - 1]["date"],
+            "bet_periods": k,
+            "hit_k": hit_k,
+            "per": per,
+            "profit": profit,
+            "status": status,
+        })
+        i += k
+    total_bet = sum(c["per"] * n_nums * c["bet_periods"] for c in cyc)
+    total_profit = sum(c["profit"] for c in cyc)
+    hit_by_k = {}
+    for c in cyc:
+        if c["hit_k"]:
+            hit_by_k[c["hit_k"]] = hit_by_k.get(c["hit_k"], 0) + 1
+    # 按月/按周聚合（按循环起始日期归属）
+    _monthly = {}
+    _weekly = {}
+    for c in cyc:
+        _sd = c["start_date"]
+        _m = _sd[:7]
+        _dt = datetime.strptime(_sd, "%Y-%m-%d")
+        _wk = (_dt - timedelta(days=_dt.weekday())).strftime("%Y-%m-%d")
+        for _bkt, _key in ((_monthly, _m), (_weekly, _wk)):
+            _b = _bkt.setdefault(_key, {"profit": 0, "cycles": 0, "hits": 0, "stops": 0})
+            _b["profit"] += c["profit"]
+            _b["cycles"] += 1
+            if c["status"] == "hit":
+                _b["hits"] += 1
+            elif c["status"] == "stop":
+                _b["stops"] += 1
+    monthly = [{"key": k, **v} for k, v in sorted(_monthly.items())]
+    weekly = [{"key": k, **v} for k, v in sorted(_weekly.items())]
+    return {
+        "name": name,
+        "per_num": per_num,
+        "n_nums": n_nums,
+        "per_period": per_num * n_nums,
+        "payout": payout_mult * per_num,
+        "cycle_len": cycle_len,
+        "total_cycles": len(cyc),
+        "hit_count": sum(1 for c in cyc if c["status"] == "hit"),
+        "stop_count": sum(1 for c in cyc if c["status"] == "stop"),
+        "pending_count": sum(1 for c in cyc if c["status"] == "pending"),
+        "total_bet": total_bet,
+        "total_profit": total_profit,
+        "roi": round(total_profit / total_bet * 100, 1) if total_bet else 0,
+        "hit_by_k": hit_by_k,
+        "monthly": monthly,
+        "weekly": weekly,
+        "cycles": cyc,
+    }
 
 
 def _compute_sizu_vote():
@@ -5030,6 +5664,89 @@ def _compute_sizu_vote():
 
     plans.sort(key=lambda p: -p["profit"])
 
+    # ── 开出间隔分布：每个来源相邻两次「开出(命中)」之间的间隔期数 → 出现次数 ──
+    # 口径：328期开、329期又开 = 间隔1期；328期开、330期开 = 间隔2期。
+    # 用 records（按 draw_date 升序）中的位置差表示间隔期数。
+    from collections import Counter as _Counter
+    gap_dist = {}
+    for src in SIZU_SOURCES:
+        name = src["name"]
+        hit_idx = [
+            i for i, r in enumerate(records)
+            if r["open_num"] is not None and r["open_num"] in r["source_nums"].get(name, [])
+        ]
+        gaps = [b - a for a, b in zip(hit_idx, hit_idx[1:])]
+        cnt = _Counter(gaps)
+        mx = max(gaps) if gaps else 0
+        mode_gap, mode_count = 0, 0
+        if cnt:
+            mode_count = max(cnt.values())
+            mode_gap = min(g for g, c in cnt.items() if c == mode_count)
+        gap_dist[name] = {
+            "hits": len(hit_idx),
+            "max_gap": mx,
+            "avg_gap": round(sum(gaps) / len(gaps), 1) if gaps else 0,
+            "mode_gap": mode_gap,
+            "mode_count": mode_count,
+            "dist": [{"gap": g, "count": cnt.get(g, 0)} for g in range(1, mx + 1)],
+        }
+
+    # ── 6期追号循环演算（好运八一~八四 各一份）──
+    sizu_chase = {}
+    for _src in SIZU_SOURCES:
+        sizu_chase[_src["name"]] = _compute_chase_cycle(records, _src["name"])
+
+    # ── 连损递增版（每止损一次每号+5，命中归零回10）──
+    sizu_chase_incr = {}
+    for _src in SIZU_SOURCES:
+        sizu_chase_incr[_src["name"]] = _compute_chase_cycle(records, _src["name"], incr_per_stop=5)
+
+    # ── 盈利能力对比（固定10元 vs 连损递增：风险收益 + 结论）──
+    def _risk_metrics(cyc):
+        _cum = 0
+        _peak = 0
+        _max_dd = 0
+        for _c in cyc:
+            _cum += _c["profit"]
+            _peak = max(_peak, _cum)
+            _max_dd = max(_max_dd, _peak - _cum)
+        _max_single = min(_c["profit"] for _c in cyc)
+        _max_streak = 0
+        _cur = 0
+        for _c in cyc:
+            if _c["status"] == "stop":
+                _cur += 1
+                _max_streak = max(_max_streak, _cur)
+            else:
+                _cur = 0
+        return {"max_drawdown": round(_max_dd), "max_single_loss": _max_single, "max_stop_streak": _max_streak}
+
+    sizu_compare = {}
+    for _name in SIZU_SOURCES:
+        _f = sizu_chase[_name["name"]]
+        _i = sizu_chase_incr[_name["name"]]
+        _rf = _risk_metrics(_f["cycles"])
+        _ri = _risk_metrics(_i["cycles"])
+        if _f["total_profit"] >= 0 and _i["total_profit"] >= 0:
+            if _i["roi"] > _f["roi"]:
+                if _ri["max_drawdown"] <= _rf["max_drawdown"]:
+                    _concl = "连损递增双赢：ROI 更高且回撤更低，推荐连损递增"
+                else:
+                    _concl = "连损递增 ROI 更高但回撤更深（需更多本金扛回撤）：本金充足选递增、求稳选固定10元"
+            else:
+                _concl = "固定10元 ROI 更高，推荐固定10元"
+        elif _f["total_profit"] < 0 and _i["total_profit"] < 0:
+            _concl = "两方案历史均亏损，都不建议实盘"
+        elif _i["total_profit"] >= 0:
+            _concl = "连损递增扭亏为盈，推荐连损递增"
+        else:
+            _concl = "固定10元盈利、连损递增亏损，推荐固定10元"
+        sizu_compare[_name["name"]] = {
+            "fixed": {"roi": _f["roi"], "total_profit": _f["total_profit"], "total_bet": _f["total_bet"], **_rf},
+            "incr": {"roi": _i["roi"], "total_profit": _i["total_profit"], "total_bet": _i["total_bet"], **_ri},
+            "conclusion": _concl,
+        }
+
     return {
         "sources": [s["name"] for s in SIZU_SOURCES],
         "start_date": dates[0] if dates else "",
@@ -5037,6 +5754,10 @@ def _compute_sizu_vote():
         "total_periods": sum(1 for r in records if r["open_num"] is not None),
         "records": records,
         "plans": plans,
+        "gap_dist": gap_dist,
+        "sizu_chase": sizu_chase,
+        "sizu_chase_incr": sizu_chase_incr,
+        "sizu_compare": sizu_compare,
     }
 
 
@@ -10295,6 +11016,12 @@ def multi_group3_list(family: str = "澳刘", page: int = 1, size: int = 20, per
         cols = [c[0] for c in MULTI_GROUP3_COLS if c[2] == "澳刘"]
     where = ["1=1"]
     args = []
+    # 默认只显示到当天：多期展开字段（澳刘轰动三省等）会预填未来期（如 316-320期 展开写入 317~320），
+    # 不加过滤会把这些「只有轰动三省一列、其余全空」的后天/未来期行排到最前（ORDER BY draw_date DESC）。
+    # 用户显式传 date_to 时按 date_to 查询（可查未来）。
+    if not date_to:
+        where.append("draw_date <= ?")
+        args.append(date.today().strftime('%Y-%m-%d'))
     if period:
         where.append("period LIKE ?")
         args.append(f"%{period}%")
@@ -11115,6 +11842,11 @@ def _generate_high_excess_order():
         fields.append({"field": it["field"], "label": it["label"], "source": it["source"], "family": it["family"], "type": it["type"],
                        "nums": nums, "num_count": n, "invest": invest, "hit": None, "win": None, "profit": None})
         total_invest += invest
+    if not fields:
+        # 数据未齐（如多组汇总2 当天数据尚未采集入库）→ 不固化空台账，等数据齐后再生成
+        # （320期教训：过早生成导致 fields_json 空，命中走势误判「未中」）
+        db.close()
+        return {"generated": 0, "date": d, "skipped": True, "reason": "下单字段数据未齐（fields 空），等待多组汇总2采集完成"}
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     db.execute("INSERT INTO high_excess_order (bet_date, period, fields_json, invest, hit_count, win, profit, open_num, create_time) VALUES (?,?,?,?,NULL,NULL,NULL,NULL,?)",
                (d, row["period"], json.dumps(fields, ensure_ascii=False), round(total_invest, 2), now))
@@ -11187,8 +11919,25 @@ def _high_excess_order_overview():
         "total_count": total_count,
         "hit_rate": round(total_hit / total_count * 100, 2) if total_count else 0.0,
     }
+    # 固定字段列定义（按 sys_config 顺序），供前端表头 / 今日可下单使用
+    fixed = _get_high_excess_fixed_fields() or []
+    field_meta = _high_excess_field_meta()
+    field_defs = []
+    seen = set()
+    for f in fixed:
+        m = field_meta.get(f)
+        if m and f not in seen:
+            seen.add(f)
+            field_defs.append({"field": f, "label": m["label"], "source": m["source"], "family": m["family"], "type": m["type"]})
+    if not field_defs:
+        for r in rows:
+            for f in (json.loads(r["fields_json"]) if r["fields_json"] else []):
+                if f.get("field") not in seen:
+                    seen.add(f.get("field"))
+                    field_defs.append({"field": f.get("field"), "label": f.get("label") or f.get("field"),
+                                       "source": f.get("source"), "family": f.get("family"), "type": f.get("type")})
     db.close()
-    return {"per": HE_ORDER_PER, "summary": summary, "records": records}
+    return {"per": HE_ORDER_PER, "summary": summary, "records": records, "fields": field_defs}
 
 
 @app.get("/api/highExcessOrder")
@@ -11358,6 +12107,104 @@ def high_excess_consensus_order(user=Header(None, alias="authorization")):
 
 
 # ============================================================
+# 高超额「下单方案演算」：按票数阈值分层回测各下单方案的盈亏
+# ============================================================
+def _high_excess_order_plan():
+    """演算各「票数阈值」下单方案的盈亏（每号5元，命中赢235）。
+
+    基于固化台账（high_excess_order）每期字段的号码，统计每个号码被几个字段
+    同时预测（票数），回测「只买 ≥N 票号码」的盈亏，找出盈利最大的下单方案。
+    无前视：只用已结算（open_num 非空）的历史期。
+    """
+    db = get_db()
+    _ensure_high_excess_order_table(db)
+    rows = db.execute(
+        "SELECT bet_date, period, open_num, fields_json FROM high_excess_order "
+        "WHERE open_num IS NOT NULL ORDER BY bet_date"
+    ).fetchall()
+    plans = {th: {"threshold": th, "invest": 0.0, "hit": 0, "periods": 0, "records": []}
+             for th in range(1, 6)}
+    exact_plans = {th: {"threshold": th, "invest": 0.0, "hit": 0, "periods": 0, "records": []}
+                   for th in range(1, 6)}
+    for r in rows:
+        open_num = r["open_num"]
+        fields = json.loads(r["fields_json"]) if r["fields_json"] else []
+        votes = {}
+        for f in fields:
+            for n in (f.get("nums") or []):
+                votes[n] = votes.get(n, 0) + 1
+        for th in range(1, 6):
+            buy = sorted(n for n, c in votes.items() if c >= th)
+            if not buy:
+                continue
+            inv = round(len(buy) * HE_ORDER_PER, 2)
+            hit = 1 if open_num in buy else 0
+            win = 235.0 if hit else 0.0
+            profit = round(win - inv, 2)
+            p = plans[th]
+            p["invest"] += inv
+            p["hit"] += hit
+            p["periods"] += 1
+            p["records"].append({
+                "date": r["bet_date"], "period": r["period"], "open_num": open_num,
+                "buy": buy, "buy_count": len(buy), "invest": inv, "hit": hit, "profit": profit,
+            })
+        for th in range(1, 6):
+            buy_exact = sorted(n for n, c in votes.items() if c == th)
+            if not buy_exact:
+                continue
+            inv = round(len(buy_exact) * HE_ORDER_PER, 2)
+            hit = 1 if open_num in buy_exact else 0
+            win = 235.0 if hit else 0.0
+            profit = round(win - inv, 2)
+            p = exact_plans[th]
+            p["invest"] += inv
+            p["hit"] += hit
+            p["periods"] += 1
+            p["records"].append({
+                "date": r["bet_date"], "period": r["period"], "open_num": open_num,
+                "buy": buy_exact, "buy_count": len(buy_exact), "invest": inv, "hit": hit, "profit": profit,
+            })
+    db.close()
+    out = []
+    for th in range(1, 6):
+        p = plans[th]
+        profit = round(p["hit"] * 235.0 - p["invest"], 2)
+        roi = round(profit / p["invest"] * 100, 2) if p["invest"] else 0.0
+        hit_rate = round(p["hit"] / p["periods"] * 100, 2) if p["periods"] else 0.0
+        out.append({
+            "threshold": th, "label": f"≥{th}票",
+            "periods": p["periods"], "hit": p["hit"], "hit_rate": hit_rate,
+            "invest": round(p["invest"], 2), "profit": profit, "roi": roi,
+            "records": p["records"],
+        })
+    out.sort(key=lambda x: -x["roi"])
+    out_exact = []
+    for th in range(1, 6):
+        p = exact_plans[th]
+        profit = round(p["hit"] * 235.0 - p["invest"], 2)
+        roi = round(profit / p["invest"] * 100, 2) if p["invest"] else 0.0
+        hit_rate = round(p["hit"] / p["periods"] * 100, 2) if p["periods"] else 0.0
+        out_exact.append({
+            "threshold": th, "label": f"{th}票",
+            "periods": p["periods"], "hit": p["hit"], "hit_rate": hit_rate,
+            "invest": round(p["invest"], 2), "profit": profit, "roi": roi,
+            "records": p["records"],
+        })
+    out_exact.sort(key=lambda x: -x["roi"])
+    return {"per": HE_ORDER_PER, "plans": out, "exact_plans": out_exact}
+
+
+@app.get("/api/highExcessOrderPlan")
+def high_excess_order_plan(user=Header(None, alias="authorization")):
+    """高超额「下单方案演算」：按票数阈值分层回测，找出盈利最大的下单方案。"""
+    require_user(user)
+    _generate_high_excess_order()
+    _settle_high_excess_order()
+    return _high_excess_order_plan()
+
+
+# ============================================================
 # 十八、预测数据采集器（一键采集 + 定时采集）
 # ============================================================
 
@@ -11438,6 +12285,30 @@ def _fetch_site_html(url, max_hops=3):
             continue
         break
 
+    # 0.5. 脚本注入 iframe（好运站新结构：主页 script src=wenzhang.js → document.writeln iframe → 数据页含 /chajie/）
+    for m in re.finditer(r'<script[^>]+src=["\']([^"\']+\.js[^"\']*)["\']', html, re.I):
+        js_url = m.group(1)
+        try:
+            jt, _ = _http_get(urljoin(cur, js_url))
+        except Exception:
+            continue
+        im = re.search(r"<iframe[^>]*src=\\?['\"]([^'\"\\]+)", jt, re.I)
+        if not im:
+            continue
+        iframe_src = im.group(1)
+        try:
+            itext, _ = _http_get(urljoin(cur, iframe_src))
+        except Exception:
+            continue
+        if len(itext) > 5000 and ('/chajie/' in itext or _has_predict(itext)):
+            if '/chajie/' not in itext and _has_predict(itext):
+                # 脚本注入的 iframe 已是完整数据页（gui/zhuge 等框架站），直接返回；
+                # 否则后续递归 iframe 会被页内开奖外链 iframe 带偏，覆盖掉数据页
+                return itext
+            html = itext
+            cur = urljoin(cur, iframe_src)
+            break
+
     # 1. 好运通类 JS 注入站：优先采集 /chajie/*.js 拼接（主页 iframe 是直播页，勿被它抢先）
     if '/chajie/' in html and 'document.write' in html:
         parts = [html]
@@ -11451,23 +12322,28 @@ def _fetch_site_html(url, max_hops=3):
                 pass
         return "\n".join(parts)
 
-    # 2. 递归 iframe（最多2层，框架站如大家：主页→Top.html→/yjjy/am.html），找到含预测数据的页
+    # 2. 递归 iframe（最多2层），遍历所有 iframe 找含预测数据的页（大家站 Top.html 有多个 iframe，数据页未必是第一个）
     for _ in range(2):
-        iframe = _extract_iframe(html)
-        if not iframe:
-            break
-        try:
-            itext, _ = _http_get(urljoin(cur, iframe))
-            if len(itext) > 5000:
+        iframes = re.findall(r'<iframe[^>]+src=[\'"]([^\'"]+)[\'"]', html, re.I)
+        progressed = False
+        for iframe in iframes:
+            try:
+                itext, _ = _http_get(urljoin(cur, iframe))
+            except Exception:
+                continue
+            if len(itext) <= 5000:
+                continue
+            if _has_predict(itext):
+                return itext
+            if not progressed:
                 html = itext
                 cur = urljoin(cur, iframe)
-                if _has_predict(itext):
-                    return itext
-        except Exception:
+                progressed = True
+        if not progressed:
             break
 
-    # 3. 常见路径兜底（同一套系统，路径固定）
-    for path in ("/yjjy/index.html", "/yjjy/am.html", "/zy/index.html", "/i/index.html"):
+    # 3. 常见路径兜底（同一套系统，路径固定；am.html 是数据页优先，index.html 是导航页放后）
+    for path in ("/yjjy/am.html", "/yjjy/index.html", "/zy/index.html", "/i/index.html"):
         try:
             itext, _ = _http_get(urljoin(cur, path))
             if len(itext) > 5000 and _has_predict(itext):
@@ -12130,6 +13006,8 @@ def fetch_site(site_key, target_period=None):
             status = r.get("status", "fail")
             detail = (f"入库成功 期数={r.get('period')} 字段={len(r.get('fields', {}))}"
                       if status == "ok" else r.get("error", ""))
+            if status == "ok" and r.get("note"):
+                detail += f"；{r['note']}"
             _log_fetch(db, site_key, cfg["site_name"], status, detail, r.get("error", ""))
             db.close()
             return {"status": status, "site_key": site_key, "detail": detail, "error": r.get("error", "")}
@@ -12318,6 +13196,15 @@ def predict_site_cdp_start(user=Header(None, alias="authorization")):
     import fetch_predict
     ok = fetch_predict.ensure_cdp()
     return {"ok": ok, "status": "running" if ok else "failed", "cdp": "http://172.23.128.1:9224"}
+
+
+@app.post("/api/predictSite/repair")
+def predict_site_repair(user=Header(None, alias="authorization")):
+    """一键修复：强制重启 CDP Edge 实例（无条件 kill edge_nw 再启动），清理卡死的 tab/状态。"""
+    require_user(user)
+    import fetch_predict
+    ok = fetch_predict.force_restart_cdp()
+    return {"ok": ok, "status": "restarted" if ok else "failed", "cdp": "http://172.23.128.1:9224"}
 
 
 @app.get("/api/predictSite/cdpStatus")

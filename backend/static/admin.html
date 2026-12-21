@@ -2118,6 +2118,62 @@ table.data tr.warn td{background:var(--warnbg)}
       <!-- 高超额信号池 -->
       <template v-if="cur==='/highexcess'">
         <div class="topbar"><h2>高超额 · 高超额信号池</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+        <div class="card" style="margin-bottom:12px" v-if="highExcessLedgerHitByMonth.length">
+          <div class="card-title">🎨 下单命中走势
+            <span style="font-size:11px;color:var(--ink2);font-weight:400;margin-left:8px">（固化台账 · 每期一个色块 · 绿=盈利 红=亏损 灰=待开 · 按月分组 · 与逐日明细/方案演算同源）</span>
+          </div>
+          <div v-for="m in highExcessLedgerHitByMonth" :key="m.month" style="margin-bottom:8px">
+            <div style="font-size:11px;color:var(--ink2);font-weight:600;margin-bottom:3px;font-family:Roboto Mono,monospace">{{ m.month }}（{{ m.items.length }} 期）</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap">
+              <div v-for="s in m.items" :key="s.date" :title="'期'+s.period+' '+s.date+' 开'+(s.open_num!=null?s.open_num:'—')+(s.hit===null?' 待开':(s.hit?' 盈利':' 亏损')+'('+s.hit_count+'字段命中) 盈亏'+(s.profit>0?'+':'')+s.profit)" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:24px;height:24px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;padding:0 3px;cursor:default">
+                {{ s.hit===null?'待':(s.hit?'盈':'亏') }}
+              </div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--ink2);margin-top:4px"><span style="color:#16a34a">■盈利</span> <span style="color:#dc2626">■亏损</span> <span style="color:#9ca3af">■待开</span> · 共 {{ highExcessLedgerHitSeq.length }} 期（旧→新，按月分组）</div>
+        </div>
+        <div class="card" style="margin-bottom:12px" v-if="highExcessOrderPlan && highExcessOrderPlan.plans && highExcessOrderPlan.plans.length">
+          <div class="card-title">📊 下单方案演算 · 盈利最大
+            <span style="font-size:11px;color:var(--ink2);font-weight:400;margin-left:8px">（按「被几个字段同时预测（票数）」分层回测 · 每号5元 · 命中赢235 · 无前视）</span>
+          </div>
+          <div class="table-scroll" style="max-height:280px">
+            <table class="data">
+              <thead><tr><th>方案</th><th>期数</th><th>命中</th><th>命中率</th><th>总投入</th><th>总盈亏</th><th>ROI</th><th>明细</th></tr></thead>
+              <tbody>
+                <tr v-for="p in highExcessOrderPlan.plans" :key="p.threshold" :style="p.roi===maxPlanRoi ? 'background:#f0fdf4' : ''">
+                  <td style="font-weight:700">{{ p.label }}<span v-if="p.roi===maxPlanRoi" style="color:#16a34a"> ⭐</span></td>
+                  <td>{{ p.periods }}</td>
+                  <td>{{ p.hit }}</td>
+                  <td :style="p.hit_rate>=50?'color:var(--ok);font-weight:700':'color:var(--ink2)'">{{ p.hit_rate }}%</td>
+                  <td>{{ p.invest }}</td>
+                  <td :style="p.profit>=0?'color:var(--ok);font-weight:800':'color:var(--warn);font-weight:800'">{{ p.profit>=0?'+':'' }}{{ p.profit }}</td>
+                  <td :style="p.roi>=0?'color:var(--ok);font-weight:800':'color:var(--warn);font-weight:800'">{{ p.roi>=0?'+':'' }}{{ p.roi }}%</td>
+                  <td><button class="btn btn-sm" @click="togglePlanDetail(p.threshold)" style="padding:2px 8px;font-size:11px">{{ planDetailOpen===p.threshold ? '收起' : '展开' }}</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="font-size:11px;color:var(--ink2);margin-top:6px">💡 全买（≥1票）命中率高但覆盖号码太多、摊薄利润反而亏；只买被 <b>≥3~4 个字段共识</b>的号码，命中率虽降但投入大减，盈利转正（ROI 最高已标 ⭐）。点「展开」看逐期明细，悬浮某期可见具体买入号码。</div>
+          <div v-if="curPlanDetail" style="margin-top:8px">
+            <div style="font-size:12px;font-weight:700;margin-bottom:6px">📋 {{ curPlanDetail.label }} 逐期明细（{{ curPlanDetail.records.length }} 期 · 旧→新 · 悬浮看买入号）</div>
+            <div class="table-scroll" style="max-height:360px">
+              <table class="data">
+                <thead><tr><th>日期</th><th>期</th><th>开奖</th><th>买入</th><th>投入</th><th>命中</th><th>盈亏</th></tr></thead>
+                <tbody>
+                  <tr v-for="rec in curPlanDetail.records" :key="rec.date" :style="rec.hit?'background:#f0fdf4':''" :title="'买入：'+rec.buy.map(n=>pad(n)).join('.')">
+                    <td style="font-family:Roboto Mono,monospace">{{ rec.date.slice(5) }}</td>
+                    <td>{{ rec.period }}</td>
+                    <td>{{ rec.open_num }}</td>
+                    <td>{{ rec.buy_count }}号</td>
+                    <td>{{ rec.invest }}</td>
+                    <td>{{ rec.hit?'✓中':'✗' }}</td>
+                    <td :style="rec.profit>=0?'color:var(--ok);font-weight:700':'color:var(--warn);font-weight:700'">{{ rec.profit>=0?'+':'' }}{{ rec.profit }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
         <div class="card" style="margin-bottom:12px">
           <div class="card-title">🎯 高超额信号池
             <button class="btn btn-sm" @click="loadHighExcess()" style="float:right;padding:3px 10px;font-size:12px">🔄 刷新</button>
@@ -2145,16 +2201,15 @@ table.data tr.warn td{background:var(--warnbg)}
             </div>
           </div>
         </div>
-        <div class="card" style="margin-bottom:12px" v-if="highExcessBuyFields.length">
-          <div class="card-title">🎯 今日可下单号码 <span style="font-size:11px;color:var(--ink2);font-weight:400">（<b style="color:#d97706">固定 7 组 · 按近30期盈亏选 5 组</b> · 每号 5 元）</span></div>
+        <div class="card" style="margin-bottom:12px" v-if="highExcessLatestOrder && highExcessLatestOrder.fields && highExcessLatestOrder.fields.length">
+          <div class="card-title">🎯 今日可下单号码 <span style="font-size:11px;color:var(--ink2);font-weight:400">（固化台账最新期 · <b style="color:#d97706">固定 5 组</b> · 每号 5 元 · <b>{{ highExcessLatestOrder.period }} {{ highExcessLatestOrder.date }}</b>）</span></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px">
-            <div v-for="q in highExcessBuyFields" :key="q.field" style="background:#f0fdf4;border:2px solid #16a34a;border-radius:10px;padding:12px">
+            <div v-for="q in highExcessLatestOrder.fields" :key="q.field" style="background:#f0fdf4;border:2px solid #16a34a;border-radius:10px;padding:12px">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                 <span style="font-weight:700;font-size:14px;color:var(--ink)">{{ q.label }}<span style="color:#b8b0a0;font-size:10px;font-weight:400">（{{ q.family }} · {{ highExcessTypeLabel(q.type) }}）</span></span>
-                <span style="color:#16a34a;font-weight:800;font-size:12px">买{{ q.num_count_today }}号 · {{ q.invest_today }}元</span>
+                <span style="color:#16a34a;font-weight:800;font-size:12px">买{{ q.num_count }}号 · {{ q.invest }}元</span>
               </div>
-              <div style="font-size:14px;font-weight:700;color:var(--ink);line-height:1.9;word-break:break-all">{{ (q.nums_today || []).map(n => pad(n)).join('.') }}</div>
-              <div style="font-size:11px;color:var(--ink2);margin-top:4px">全量超额 {{ (q.excess*100).toFixed(2) }}% · 近一周 {{ q.w7 ? (q.w7.excess*100).toFixed(2) : '—' }}% · 近30期盈亏 <b :style="{color: q.recent_pnl>=0 ? '#2e9e4f' : '#d84343'}">{{ q.recent_pnl != null ? (q.recent_pnl>0?'+':'')+q.recent_pnl : '—' }}</b></div>
+              <div style="font-size:14px;font-weight:700;color:var(--ink);line-height:1.9;word-break:break-all">{{ (q.nums || []).map(n => pad(n)).join('.') }}</div>
             </div>
           </div>
         </div>
@@ -2210,7 +2265,7 @@ table.data tr.warn td{background:var(--warnbg)}
           <div v-if="!highExcessList.length" style="color:#b8b0a0;text-align:center;padding:30px">暂无满足条件的高超额字段</div>
         </div>
         <div class="card" style="margin-top:12px">
-          <div class="card-title">📅 逐日明细 <span style="font-size:11px;color:var(--ink2);font-weight:400">（固定 7 组字段 · <b style="color:#d97706">橙底 = 当天选中的 5 组下单字段</b> · 命中开奖号 <b style="color:#1890ff">蓝字加粗</b> 高亮，共 {{ highExcessDaily.length }} 期）</span></div>
+          <div class="card-title">📅 逐日明细 <span style="font-size:11px;color:var(--ink2);font-weight:400">（固化台账 · 固定 5 组字段 · 命中开奖号 <b style="color:#1890ff">蓝字加粗</b> · 共 {{ highExcessLedgerRows.length }} 期）</span></div>
           <div style="margin:0 0 12px;padding:10px;border:1px dashed var(--line);border-radius:8px;background:#fbfaf6">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
               <span style="font-weight:700;font-size:13px;color:var(--ink)">🗳️ 组投票选号</span>
@@ -2218,8 +2273,8 @@ table.data tr.warn td{background:var(--warnbg)}
               <span style="font-size:12px;color:var(--ink2)">已选 <b style="color:var(--warn)">{{ highExcessPickedFields.length }}</b> 组（至少 2 组）</span>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-              <label v-for="f in highExcessDailyFields" :key="f.field" style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--ink2);cursor:pointer;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:#fff">
-                <input type="checkbox" :value="f.field" v-model="highExcessPickedFields" @change="loadHighExcessBacktest()" style="accent-color:#d97706"> {{ f.label }}<span style="color:#b8b0a0">（{{ f.family }}）</span>
+              <label v-for="f in highExcessLedgerFields" :key="f.field" style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--ink2);cursor:pointer;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:#fff">
+                <input type="checkbox" :value="f.field" v-model="highExcessPickedFields" style="accent-color:#d97706"> {{ f.label }}<span style="color:#b8b0a0">（{{ f.family }}）</span>
               </label>
             </div>
             <div v-if="highExcessVoteGroups.length">
@@ -2237,20 +2292,19 @@ table.data tr.warn td{background:var(--warnbg)}
             </div>
             <div v-else style="font-size:12px;color:#d84343;padding:6px 0">⚠️ 请至少选择 2 组参与投票</div>
           </div>
-          <div v-if="highExcessBacktest && highExcessBacktest.groups && highExcessBacktest.groups.length" style="margin:0 0 12px;padding:10px;border:1px dashed var(--line);border-radius:8px;background:#fbfaf6">
-            <div style="font-weight:700;font-size:13px;color:var(--ink);margin-bottom:8px">📈 历史盈亏比 <span style="font-size:11px;color:var(--ink2);font-weight:400">（选中的组逐期投票 · 恰好N票 · 每号1元 · 命中赚47−N / 未中亏N · 共 {{ highExcessBacktest.total_periods }} 期）</span></div>
+          <div v-if="highExcessExactPlans.length" style="margin:0 0 12px;padding:10px;border:1px dashed var(--line);border-radius:8px;background:#fbfaf6">
+            <div style="font-weight:700;font-size:13px;color:var(--ink);margin-bottom:8px">📈 历史盈亏比（恰好N票） <span style="font-size:11px;color:var(--ink2);font-weight:400">（台账固定5字段 · 恰好N票 · 每号5元 · 命中赢235 · 与方案演算同源）</span></div>
             <div class="table-scroll">
               <table class="data">
                 <thead><tr>
-                  <th>票数档位</th><th>下注期数</th><th>命中</th><th>命中率</th><th>均投号数</th><th>总投入</th><th>累计盈亏</th><th>ROI</th>
+                  <th>票数档位</th><th>下注期数</th><th>命中</th><th>命中率</th><th>总投入</th><th>累计盈亏</th><th>ROI</th>
                 </tr></thead>
                 <tbody>
-                  <tr v-for="g in highExcessBacktest.groups" :key="g.votes">
-                    <td style="font-weight:700">{{ g.votes }} 票</td>
-                    <td>{{ g.bet_periods }}</td>
-                    <td>{{ g.hits }}</td>
+                  <tr v-for="g in highExcessExactPlans" :key="g.threshold">
+                    <td style="font-weight:700">{{ g.label }}</td>
+                    <td>{{ g.periods }}</td>
+                    <td>{{ g.hit }}</td>
                     <td>{{ g.hit_rate }}%</td>
-                    <td>{{ g.avg_nums }}</td>
                     <td>{{ g.invest }}</td>
                     <td :style="{color: g.profit>=0 ? '#2e9e4f' : '#d84343', fontWeight:700}">{{ g.profit>=0 ? '+' : '' }}{{ g.profit }}</td>
                     <td :style="{color: g.roi>=0 ? '#2e9e4f' : '#d84343', fontWeight:700}">{{ g.roi>=0 ? '+' : '' }}{{ g.roi }}%</td>
@@ -2262,17 +2316,17 @@ table.data tr.warn td{background:var(--warnbg)}
           <div class="table-scroll">
             <table class="data">
               <thead><tr>
-                <th style="min-width:88px">日期</th><th>期数</th><th>开奖号</th>
-                <th v-for="f in highExcessDailyFields" :key="f.field" :title="f.source + ' · ' + f.family">{{ f.label }}<span style="color:#b8b0a0;font-size:10px;display:block;font-weight:400">({{ f.source === '多组汇总2' ? '汇2' : '汇1' }})</span></th>
+                <th style="min-width:88px">日期</th><th>期数</th><th>开奖号</th><th>盈亏</th>
+                <th v-for="f in highExcessLedgerFields" :key="f.field" :title="f.source + ' · ' + f.family">{{ f.label }}<span style="color:#b8b0a0;font-size:10px;display:block;font-weight:400">({{ f.source === '多组汇总2' ? '汇2' : '汇1' }})</span></th>
               </tr></thead>
               <tbody>
-                <tr v-for="r in highExcessDaily" :key="r.date">
+                <tr v-for="r in highExcessLedgerRows" :key="r.date">
                   <td style="font-family:'Roboto Mono',monospace">{{ r.date }}</td>
                   <td><b>{{ r.period }}</b></td>
                   <td style="font-weight:700">{{ r.open_num }}</td>
-                  <td v-for="f in highExcessDailyFields" :key="f.field" style="white-space:normal" :style="r.picked && r.picked.includes(f.field) ? {background:'#fff7e6'} : {}">
-                    <span v-if="r.picked && r.picked.includes(f.field)" style="color:#d97706;font-weight:700" title="当天选中的下单组">✓ </span>
-                    <span v-if="r.vals[f.field]" :style="r.vals[f.field].hit ? {color:'#1890ff',fontWeight:700} : {color:'var(--ink2)'}">{{ r.vals[f.field].raw }}</span>
+                  <td :style="{color: r.open_num!=null ? (r.profit>=0 ? '#2e9e4f' : '#d84343') : '#9ca3af', fontWeight:700}">{{ r.open_num!=null ? (r.profit>0?'+':'')+r.profit : '待开' }}</td>
+                  <td v-for="f in highExcessLedgerFields" :key="f.field" style="white-space:normal">
+                    <span v-if="r.fields[f.field]" :title="'期'+r.period+' '+f.label+'：'+(r.fields[f.field].nums||[]).map(n=>pad(n)).join('.')" :style="r.fields[f.field].hit===1 ? {color:'#1890ff',fontWeight:700} : (r.fields[f.field].hit===0 ? {color:'var(--ink2)'} : {color:'#c8c0b0'})">{{ (r.fields[f.field].nums || []).map(n => pad(n)).join('.') }}</span>
                     <span v-else style="color:#c8c0b0">—</span>
                   </td>
                 </tr>
@@ -2396,6 +2450,24 @@ table.data tr.warn td{background:var(--warnbg)}
 
       <template v-if="cur==='/tailsummary'">
         <div class="topbar"><h2>尾数汇总 · 5来源投票 + 达朗贝尔演算</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+        <div class="card" style="margin-bottom:12px" v-if="tailHitByMonth.length">
+          <div class="card-title">🎨 命中走势
+            <select v-model="tailHitStrategy" style="margin-left:8px;padding:3px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
+              <option value="ge3">≥3票命中</option>
+              <option value="top7">Top7尾命中</option>
+            </select>
+            <span style="font-size:11px;color:var(--ink2);font-weight:400;margin-left:8px">（按月分组 · 绿=命中 红=未中 灰=待开）</span>
+          </div>
+          <div v-for="m in tailHitByMonth" :key="m.month" style="margin-bottom:8px">
+            <div style="font-size:11px;color:var(--ink2);font-weight:600;margin-bottom:3px;font-family:Roboto Mono,monospace">{{ m.month }}（{{ m.items.length }} 期）</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap">
+              <div v-for="s in m.items" :key="s.date" :title="'期'+s.period+' '+s.date+(s.hit===null?' 待开':' 开尾'+s.open_tail+(tailHitStrategy==='top7'?(s.hit?' Top7内':' 未进Top7'):' '+s.hit_count+'票'))" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:24px;height:24px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;padding:0 3px;cursor:default">
+                {{ s.hit===null?'待':(s.hit?'中':'空') }}
+              </div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--ink2);margin-top:4px"><span style="color:#16a34a">■命中</span> <span style="color:#dc2626">■未中</span> <span style="color:#9ca3af">■待开</span> · 共 {{ tailHitSeq.length }} 期（旧→新，按月分组）</div>
+        </div>
 <!-- 尾数来源投票 · 购买决策 -->
             <div class="card">
               <div class="card-title">🗳️ 尾数来源投票 · 购买决策
@@ -2636,6 +2708,25 @@ table.data tr.warn td{background:var(--warnbg)}
 
       <template v-if="cur==='/zodiacsummary'">
         <div class="topbar"><h2>多组肖汇 · 4来源投票</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+        <div class="card" style="margin-bottom:12px" v-if="zodiacHitByMonth.length">
+          <div class="card-title">🎨 命中走势
+            <select v-model="zodiacHitStrategy" style="margin-left:8px;padding:3px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
+              <option value="ge2">≥2肖命中</option>
+              <option value="ge3">≥3肖命中</option>
+              <option value="ge4">≥4肖命中</option>
+            </select>
+            <span style="font-size:11px;color:var(--ink2);font-weight:400;margin-left:8px">（开奖生肖得票 · 按月分组 · 绿=命中 红=未中 灰=待开）</span>
+          </div>
+          <div v-for="m in zodiacHitByMonth" :key="m.month" style="margin-bottom:8px">
+            <div style="font-size:11px;color:var(--ink2);font-weight:600;margin-bottom:3px;font-family:Roboto Mono,monospace">{{ m.month }}（{{ m.items.length }} 期）</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap">
+              <div v-for="s in m.items" :key="s.date" :title="'期'+s.period+' '+s.date+(s.hit===null?' 待开':' 开'+s.open_zodiac+' '+s.hit_count+'票')" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:24px;height:24px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;padding:0 3px;cursor:default">
+                {{ s.hit===null?'待':(s.hit?'中':'空') }}
+              </div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--ink2);margin-top:4px"><span style="color:#16a34a">■命中</span> <span style="color:#dc2626">■未中</span> <span style="color:#9ca3af">■待开</span> · 共 {{ zodiacHitSeq.length }} 期（旧→新，按月分组）</div>
+        </div>
 <!-- 生肖来源投票 · 购买决策 -->
             <div class="card">
               <div class="card-title">🐲 生肖来源投票 · 购买决策
@@ -3111,6 +3202,109 @@ table.data tr.warn td{background:var(--warnbg)}
             </div>
       </template>
 
+      <template v-if="cur==='/sizedanshuang'">
+        <div class="topbar"><h2>大小单双 · 来源投票</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+
+        <div class="card" v-for="c in soCards" :key="c.key" style="margin-bottom:14px">
+          <div class="card-title">{{ c.title }} · {{ soData[c.key].sources.length }} 来源投票
+            <button class="btn btn-sm" @click="loadSizeOddeven()" style="float:right;padding:3px 10px;font-size:12px">🔄 刷新</button>
+          </div>
+          <div style="font-size:12px;color:var(--ink2);line-height:1.8;margin-bottom:10px">
+            {{ c.desc }}
+            <span style="color:var(--warn);font-weight:600">⚠️ {{ c.side_big }}=25号/{{ c.side_small }}=24号，赔率 47 &lt; 49 号（抽水 4%），长期负期望，仅供观察。</span>
+          </div>
+          <!-- 汇总统计 -->
+          <div v-if="soData[c.key].summary && soData[c.key].summary.total" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-bottom:12px">
+            <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fbfaf6">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">命中率</div>
+              <div style="font-size:20px;font-weight:800">{{ soData[c.key].summary.hit_rate }}%<span style="font-size:11px;color:var(--ink2);font-weight:400">（随机 {{ soData[c.key].summary.rand_base }}%）</span></div>
+              <div style="font-size:11px;color:var(--ink2);margin-top:2px">{{ soData[c.key].summary.hits }}/{{ soData[c.key].summary.total }} 期</div>
+            </div>
+            <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fbfaf6">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">累计盈亏</div>
+              <div style="font-size:20px;font-weight:800" :style="soData[c.key].summary.profit>=0?'color:var(--ok)':'color:var(--warn)'">{{ soData[c.key].summary.profit>=0?'+':'' }}{{ soData[c.key].summary.profit }}</div>
+              <div style="font-size:11px;color:var(--ink2);margin-top:2px">每号 1 元标准化</div>
+            </div>
+            <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fbfaf6">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">ROI</div>
+              <div style="font-size:20px;font-weight:800" :style="soData[c.key].summary.roi>=0?'color:var(--ok)':'color:var(--warn)'">{{ soData[c.key].summary.roi>=0?'+':'' }}{{ soData[c.key].summary.roi }}%</div>
+              <div style="font-size:11px;color:var(--ink2);margin-top:2px">投入产出比</div>
+            </div>
+          </div>
+          <div v-else style="font-size:12px;color:#b8b0a0;margin-bottom:12px">暂无已开奖数据</div>
+          <!-- 规律跟踪：四策略对比 -->
+          <div v-if="soData[c.key].strategies && soData[c.key].strategies.length" style="margin-bottom:12px">
+            <div style="font-size:13px;font-weight:700;margin-bottom:6px">📈 规律跟踪 · 四策略对比（跟正=顺势 / 跟反=逆势）</div>
+            <div class="table-scroll" style="max-height:240px;margin-bottom:6px">
+              <table class="data">
+                <thead><tr><th>策略</th><th>命中</th><th>命中率</th><th>随机基线</th><th>z</th><th>累计盈亏</th><th>ROI</th></tr></thead>
+                <tbody>
+                  <tr v-for="s in soData[c.key].strategies" :key="s.key">
+                    <td><b>{{ s.label }}</b></td>
+                    <td>{{ s.hits }}/{{ s.total }}</td>
+                    <td :style="Math.abs(s.z)>=1.96?'color:var(--ok);font-weight:700':''">{{ s.hit_rate }}%</td>
+                    <td>{{ s.rand_base }}%</td>
+                    <td :style="Math.abs(s.z)>=1.96?'color:var(--ok);font-weight:700':'color:var(--ink2)'">{{ s.z }}</td>
+                    <td :style="s.profit>=0?'color:var(--ok);font-weight:700':'color:var(--warn);font-weight:700'">{{ s.profit>=0?'+':'' }}{{ s.profit }}</td>
+                    <td :style="s.roi>=0?'color:var(--ok)':'color:var(--warn)'">{{ s.roi>=0?'+':'' }}{{ s.roi }}%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div style="font-size:11px;color:var(--ink2)">⚠️ |z|≥1.96 才算统计显著（命中率显著偏离随机基线）；47 赔率 &lt; 49 号 = 结构性 −4% 负期望，正 ROI 大概率是抽样波动，仅供观察。</div>
+          </div>
+          <!-- 各来源命中率 -->
+          <div v-if="soData[c.key].source_stats && soData[c.key].source_stats.length" style="margin-bottom:12px">
+            <div style="font-size:13px;font-weight:700;margin-bottom:6px">🎯 各来源命中率（超额&gt;0=正向可跟正 / 超额&lt;0=反向可跟反）</div>
+            <div class="table-scroll" style="max-height:240px">
+              <table class="data">
+                <thead><tr><th>来源</th><th>命中</th><th>命中率</th><th>超额</th><th>z</th></tr></thead>
+                <tbody>
+                  <tr v-for="s in soData[c.key].source_stats" :key="s.name">
+                    <td><b>{{ s.name }}</b></td>
+                    <td>{{ s.hits }}/{{ s.total }}</td>
+                    <td>{{ s.hit_rate }}%</td>
+                    <td :style="s.excess>=0?'color:var(--ok);font-weight:700':'color:var(--warn)'">{{ s.excess>=0?'+':'' }}{{ s.excess }}%</td>
+                    <td :style="Math.abs(s.z)>=1.96?'color:var(--ok);font-weight:700':'color:var(--ink2)'">{{ s.z }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <!-- 逐期列表 -->
+          <div class="table-scroll" style="max-height:460px">
+            <table class="data">
+              <thead><tr>
+                <th>期</th><th>日期</th><th>开奖</th>
+                <th v-for="src in soData[c.key].sources" :key="src" style="min-width:52px;font-size:11px">{{ src }}</th>
+                <th>投票共识</th><th>命中</th>
+              </tr></thead>
+              <tbody>
+                <tr v-for="r in soRecords(c.key)" :key="r.date">
+                  <td style="font-family:Roboto Mono,monospace">{{ r.period }}</td>
+                  <td style="font-family:Roboto Mono,monospace">{{ r.date.slice(5) }}</td>
+                  <td><span v-if="r.pending" style="color:#b8b0a0">待开</span><span v-else><b>{{ pad(r.open_num) }}</b><span style="color:var(--ink2)">{{ (r.open_label||'').replace('数','') }}</span></span></td>
+                  <td v-for="src in soData[c.key].sources" :key="src">
+                    <span v-if="r.source_vals[src]" class="tag" :style="r.source_vals[src]===r.open_label?'background:#f0fdf4;color:#166534;border:1px solid #86efac':'background:#f3efe5;color:var(--ink2);border:1px solid var(--line)'" style="font-size:11px;margin:1px;padding:1px 6px">{{ (r.source_vals[src]||'').replace('数','') }}</span>
+                    <span v-else style="color:#d0c9bb">-</span>
+                  </td>
+                  <td><b>{{ (r.top1||'').replace('数','') }}</b><span style="color:var(--ink2)">({{ r.top1_votes }}票)</span></td>
+                  <td :style="r.pending?'color:var(--ink2)':(r.hit?'color:var(--ok);font-weight:700':'color:var(--warn)')">{{ r.pending?'待开':(r.hit?'✓中':'✗') }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 刷新加载动画弹框 -->
+        <div class="modal-mask" v-if="soLoading" style="z-index:200">
+          <div class="modal" style="max-width:240px;text-align:center;padding:32px 24px">
+            <div class="spinner" style="width:36px;height:36px;border-width:3px;border-color:rgba(30,58,95,.2);border-top-color:#1e3a5f;margin:0 auto 14px"></div>
+            <div style="font-size:14px;color:#1e3a5f;font-weight:600">加载中…</div>
+          </div>
+        </div>
+      </template>
+
       <template v-if="cur==='/jiuxiao'">
         <div class="topbar"><h2>九肖投票 · 10来源</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
         <div class="card">
@@ -3125,7 +3319,7 @@ table.data tr.warn td{background:var(--warnbg)}
           <!-- 汇总 Top1/Top2/Top3 -->
           <div v-if="jiuxiaoSource.summary && jiuxiaoSource.summary.top1" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:12px">
             <div v-for="(s, k) in jiuxiaoSource.summary" :key="k" style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fbfaf6">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">{{ k==='top1'?'Top1 肖':k==='top2'?'Top2 肖':'Top3 肖' }}</div>
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">{{ k==='top1'?'Top1 肖':k==='top2'?'Top2 肖':k==='top3'?'Top3 肖':k==='top4'?'Top4 肖':'Top5 肖' }}</div>
               <div style="font-size:20px;font-weight:800" :style="s.profit>=0?'color:var(--ok)':'color:var(--warn)'">{{ s.profit>=0?'+':'' }}{{ s.profit }}</div>
               <div style="font-size:11px;color:var(--ink2);margin-top:2px">命中 {{ s.hit_rate }}%（随机 {{ s.rand_base }}%）· {{ s.hits }}/{{ s.total }} · ROI {{ s.roi }}%</div>
             </div>
@@ -3139,15 +3333,20 @@ table.data tr.warn td{background:var(--warnbg)}
                 <option value="top1">Top1 肖</option>
                 <option value="top2">Top2 肖</option>
                 <option value="top3">Top3 肖</option>
+                <option value="top4">Top4 肖</option>
+                <option value="top5">Top5 肖</option>
               </select>
               <button class="btn btn-sm" @click="runJiuxiaoAi()" :disabled="jiuxiaoAiLoading" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:8px;cursor:pointer">{{ jiuxiaoAiLoading ? '演算中…' : '🔍 AI 演算' }}</button>
             </div>
-            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">
-              <div v-for="s in jiuxiaoColorSeq" :key="s.date" :title="s.period+' '+s.top1+'(票'+(s.top1_votes||0)+')'+(s.hit===null?' 待开':(s.hit?' 开'+s.open+' ✓中':' 开'+s.open+' ✗'))" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:24px;height:24px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;padding:0 3px;cursor:default">
-                {{ s.hit===null?'待':(s.hit?'中':'空') }}
+            <div v-for="m in jiuxiaoColorByMonth" :key="m.month" style="margin-bottom:8px">
+              <div style="font-size:11px;color:var(--ink2);font-weight:600;margin-bottom:3px;font-family:Roboto Mono,monospace">{{ m.month }}（{{ m.items.length }} 期）</div>
+              <div style="display:flex;gap:4px;flex-wrap:wrap">
+                <div v-for="s in m.items" :key="s.date" :title="s.period+' '+s.top1+'(票'+(s.top1_votes||0)+')'+(s.hit===null?' 待开':(s.hit?' 开'+s.open+' ✓中':' 开'+s.open+' ✗'))" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:24px;height:24px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;padding:0 3px;cursor:default">
+                  {{ s.hit===null?'待':(s.hit?'中':'空') }}
+                </div>
               </div>
             </div>
-            <div style="font-size:11px;color:var(--ink2);margin-bottom:8px"><span style="color:#16a34a">■命中</span> <span style="color:#dc2626">■未中</span> <span style="color:#9ca3af">■待开</span> · 最近 {{ jiuxiaoColorSeq.length }} 期（旧→新）</div>
+            <div style="font-size:11px;color:var(--ink2);margin-bottom:8px"><span style="color:#16a34a">■命中</span> <span style="color:#dc2626">■未中</span> <span style="color:#9ca3af">■待开</span> · 最近 {{ jiuxiaoColorSeq.length }} 期（旧→新，按月份分组）</div>
             <div v-if="jiuxiaoAiError" style="color:#dc2626;font-size:12px;margin-bottom:8px">{{ jiuxiaoAiError }}</div>
             <div v-if="jiuxiaoAi" style="white-space:pre-wrap;font-size:13px;line-height:1.7;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px">{{ jiuxiaoAi }}</div>
             <div v-else-if="!jiuxiaoAiLoading" style="font-size:12px;color:#b8b0a0">点「🔍 AI 演算」让 DeepSeek 总结命中色卡走势、给出买卖建议。</div>
@@ -3261,7 +3460,7 @@ table.data tr.warn td{background:var(--warnbg)}
                 <thead><tr><th>策略</th><th>最长连中</th><th>最长连亏</th><th>当前连</th><th>最大单期盈</th><th>最大单期亏</th><th>最大回撤</th><th>ROI</th></tr></thead>
                 <tbody>
                   <tr v-for="(s, k) in jiuxiaoSource.streaks" :key="k">
-                    <td><b>{{ k==='top1'?'Top1肖':k==='top2'?'Top2肖':k==='top3'?'Top3肖':('≥'+k.slice(2)+'票') }}</b></td>
+                    <td><b>{{ k==='top1'?'Top1肖':k==='top2'?'Top2肖':k==='top3'?'Top3肖':k==='top4'?'Top4肖':k==='top5'?'Top5肖':('≥'+k.slice(2)+'票') }}</b></td>
                     <td style="color:var(--ok);font-weight:700">{{ s.max_hit_streak }}</td>
                     <td style="color:var(--warn);font-weight:700">{{ s.max_miss_streak }}</td>
                     <td :style="s.cur_streak>0?'color:var(--ok)':s.cur_streak<0?'color:var(--warn)':'color:var(--ink2)'">{{ s.cur_streak>0?'连中'+s.cur_streak:s.cur_streak<0?'连亏'+(-s.cur_streak):'-' }}</td>
@@ -3336,8 +3535,261 @@ table.data tr.warn td{background:var(--warnbg)}
         </div>
       </template>
 
+      <template v-if="cur==='/random9'">
+        <div class="topbar"><h2>随机9肖 · 随机基准对照</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+        <div class="card">
+          <div class="card-title">🎲 随机9肖 · 命中/空走势
+            <button class="btn btn-sm" @click="loadRandom9()" style="float:right;padding:3px 10px;font-size:12px">🔄 刷新</button>
+          </div>
+          <div style="font-size:12px;color:var(--ink2);line-height:1.8;margin-bottom:10px">
+            自 <b>2026-01-01</b> 起，每天随机生成 <b>10 组 9 肖</b>，投票统计各生肖得票 → 取 <b>前 4 肖</b>（并列按 鼠&gt;猪 顺序）→ 对比开奖生肖判 <b>中/空</b>。这是「随机基准」对照组，用来衡量真实九肖投票是否有超额收益。
+            <span style="color:var(--warn);font-weight:600">⚠️ 随机基线命中率 ≈ 33.3%（前4肖/12肖），无预测能力，仅供对照。</span>
+          </div>
+
+          <!-- 汇总 -->
+          <div v-if="random9.summary && random9.summary.top4" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:12px">
+            <div v-for="(s, k) in random9.summary" :key="k" style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fbfaf6">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">{{ k==='top1'?'Top1 肖':k==='top2'?'Top2 肖':k==='top3'?'Top3 肖':'Top4 肖' }}</div>
+              <div style="font-size:20px;font-weight:800" :style="s.hit_rate>=s.rand_base?'color:var(--ok)':'color:var(--ink2)'">{{ s.hit_rate }}%</div>
+              <div style="font-size:11px;color:var(--ink2);margin-top:2px">命中 {{ s.hits }}/{{ s.total }} · 随机基线 {{ s.rand_base }}% · 连中{{ s.max_hit_streak }} 连空{{ s.max_miss_streak }}</div>
+            </div>
+          </div>
+
+          <!-- 命中色卡走势 + AI 演算 -->
+          <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <span style="font-weight:700;font-size:13px">🎨 命中色卡走势 · AI 演算</span>
+              <select v-model="random9AiStrategy" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
+                <option value="top1">Top1 肖</option>
+                <option value="top2">Top2 肖</option>
+                <option value="top3">Top3 肖</option>
+                <option value="top4">Top4 肖</option>
+              </select>
+              <button class="btn btn-sm" @click="runRandom9Ai()" :disabled="random9AiLoading" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:8px;cursor:pointer">{{ random9AiLoading ? '演算中…' : '🔍 AI 演算' }}</button>
+            </div>
+            <div v-for="m in random9ColorByMonth" :key="m.month" style="margin-bottom:8px">
+              <div style="font-size:11px;color:var(--ink2);font-weight:600;margin-bottom:3px;font-family:Roboto Mono,monospace">{{ m.month }}（{{ m.items.length }} 期）</div>
+              <div style="display:flex;gap:4px;flex-wrap:wrap">
+                <div v-for="s in m.items" :key="s.date" :title="s.date+' 前4['+s.top4_list.join('')+']'+(s.hit===null?' 待开':(s.hit?' 开'+s.open+' ✓中':' 开'+s.open+' ✗空'))" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:24px;height:24px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;padding:0 3px;cursor:default">{{ s.hit===null?'待':(s.hit?'中':'空') }}</div>
+              </div>
+            </div>
+            <div style="font-size:11px;color:var(--ink2);margin-bottom:8px"><span style="color:#16a34a">■中</span> <span style="color:#dc2626">■空</span> <span style="color:#9ca3af">■待开</span> · 共 {{ random9ColorSeq.length }} 期（旧→新，按月份分组）</div>
+            <div v-if="random9AiError" style="color:#dc2626;font-size:12px;margin-bottom:8px">{{ random9AiError }}</div>
+            <div v-if="random9Ai" style="white-space:pre-wrap;font-size:13px;line-height:1.7;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px">{{ random9Ai }}</div>
+            <div v-else-if="!random9AiLoading" style="font-size:12px;color:#b8b0a0">点「🔍 AI 演算」让 DeepSeek 总结命中色卡走势、对比真实九肖投票。</div>
+          </div>
+
+          <!-- 每月中/空走势 -->
+          <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="font-weight:700;font-size:13px;margin-bottom:8px">📅 每月中/空走势</div>
+            <div class="table-scroll" style="max-height:360px">
+              <table class="data">
+                <thead><tr><th>月份</th><th>期数</th><th>中</th><th>空</th><th>命中率</th></tr></thead>
+                <tbody>
+                  <tr v-for="m in random9.monthly" :key="m.month">
+                    <td style="font-family:Roboto Mono,monospace">{{ m.month }}</td>
+                    <td>{{ m.total }}</td>
+                    <td style="color:var(--ok);font-weight:700">{{ m.hits }}</td>
+                    <td style="color:var(--warn)">{{ m.total - m.hits }}</td>
+                    <td :style="m.hit_rate>=33.3?'color:var(--ok);font-weight:700':'color:var(--warn)'">{{ m.hit_rate }}%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 追空买入策略 -->
+          <div v-if="random9Chase.total_rounds" style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="font-weight:700;font-size:13px;margin-bottom:6px">🎯 追空买入 · 空2买3（中就停 / 3空停）</div>
+            <!-- 今天状态 -->
+            <div v-if="random9Chase.today" style="border:1px solid #fbbf24;background:#fffbeb;border-radius:8px;padding:10px;margin-bottom:10px">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">
+                今天（{{ random9Chase.today.date }}）需购买4肖：<span style="font-size:18px;color:#d97706;letter-spacing:2px">{{ random9Chase.today.top4.join('') }}</span>
+                <span style="font-size:11px;color:var(--ink2)">（得票 {{ random9Chase.today.top4_votes.join('/') }}）</span>
+              </div>
+              <div style="font-size:12px;color:var(--ink2)">
+                追空状态：<b :style="random9Chase.today.buying?'color:var(--ok)':'color:var(--ink2)'">{{ random9Chase.today.state_text }}</b>
+                <span v-if="random9Chase.today.buying" style="color:var(--ok);font-weight:700">（今天应买入）</span>
+                <span v-else style="color:#d97706">（今天不买）</span>
+              </div>
+            </div>
+            <div style="font-size:11px;color:var(--ink2);line-height:1.7;margin-bottom:10px">
+              规则：连续 <b>空 2 期</b> 后开始买，连买 <b>3 次</b>；买中 <b>即停</b>，<b>3 次全空</b> 也停；3 空停后须先出现一次 <b>中</b>、再连空 2 期才重新买。
+              <span style="color:var(--ink2)">盈亏口径：每期买前4肖号码、每号1元，命中赚 47−N、未中亏 N（N=前4肖号码数）。追空3次理论命中率约 70.4%（1−(2/3)³）。</span>
+            </div>
+            <!-- 汇总 -->
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:12px">
+              <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff">
+                <div style="font-size:11px;color:var(--ink2)">总轮数</div>
+                <div style="font-size:20px;font-weight:800">{{ random9Chase.total_rounds }}</div>
+              </div>
+              <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff">
+                <div style="font-size:11px;color:var(--ink2)">命中 / 命中率</div>
+                <div style="font-size:20px;font-weight:800" :style="random9Chase.hit_rate>=70?'color:var(--ok)':'color:var(--warn)'">{{ random9Chase.hits }} / {{ random9Chase.hit_rate }}%</div>
+              </div>
+              <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff">
+                <div style="font-size:11px;color:var(--ink2)">连中 / 连空</div>
+                <div style="font-size:20px;font-weight:800">{{ random9Chase.max_hit_streak }} / {{ random9Chase.max_miss_streak }}</div>
+              </div>
+              <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff">
+                <div style="font-size:11px;color:var(--ink2)">总盈亏</div>
+                <div style="font-size:20px;font-weight:800" :style="random9Chase.total_profit>=0?'color:var(--ok)':'color:var(--warn)'">{{ random9Chase.total_profit>=0?'+':'' }}{{ random9Chase.total_profit }}</div>
+              </div>
+            </div>
+
+            <!-- 按月表 -->
+            <div style="font-weight:700;font-size:12px;margin-bottom:6px">📅 按月（按中）走势</div>
+            <div class="table-scroll" style="max-height:300px;margin-bottom:12px">
+              <table class="data">
+                <thead><tr><th>月份</th><th>轮数</th><th>中</th><th>空</th><th>命中率</th><th>盈亏</th></tr></thead>
+                <tbody>
+                  <tr v-for="m in random9Chase.monthly" :key="m.month">
+                    <td style="font-family:Roboto Mono,monospace">{{ m.month }}</td>
+                    <td>{{ m.rounds }}</td>
+                    <td style="color:var(--ok);font-weight:700">{{ m.hits }}</td>
+                    <td style="color:var(--warn)">{{ m.misses }}</td>
+                    <td :style="m.hit_rate>=70?'color:var(--ok);font-weight:700':'color:var(--warn)'">{{ m.hit_rate }}%</td>
+                    <td :style="m.profit>=0?'color:var(--ok)':'color:var(--warn)'">{{ m.profit>=0?'+':'' }}{{ m.profit }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- 每轮明细（倒序） -->
+            <div style="font-weight:700;font-size:12px;margin-bottom:6px">📋 每轮买入明细（新→旧）</div>
+            <div class="table-scroll" style="max-height:380px">
+              <table class="data">
+                <thead><tr><th>触发日</th><th>买入明细（日期/中空）</th><th>结果</th><th>盈亏</th></tr></thead>
+                <tbody>
+                  <tr v-for="x in random9ChaseRounds" :key="x.trigger_date">
+                    <td style="font-family:Roboto Mono,monospace">{{ x.trigger_date.slice(5) }}</td>
+                    <td style="font-family:Roboto Mono,monospace;font-size:11px">
+                      <span v-for="(b,i) in x.buys" :key="b.date" :style="b.hit?'color:var(--ok);font-weight:700':'color:var(--warn)'">{{ i>0?' → ':'' }}{{ b.date.slice(5) }}{{ b.hit?'中':'空' }}</span>
+                    </td>
+                    <td :style="x.hit?'color:var(--ok);font-weight:700':'color:var(--warn)'">{{ x.hit?'✓中':'✗空' }}</td>
+                    <td :style="x.profit>=0?'color:var(--ok)':'color:var(--warn)'">{{ x.profit>=0?'+':'' }}{{ x.profit }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 最近一期 10 组随机明细 -->
+          <div v-if="random9Latest" style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="font-weight:700;font-size:13px;margin-bottom:6px">🎯 {{ random9Latest.pending ? '今天（待开）' : '最近一期' }}（{{ random9Latest.date }}）10 组随机9肖</div>
+            <div style="font-size:12px;color:var(--ink2);margin-bottom:8px">
+              <template v-if="random9Latest.pending">待开 · 前4肖：<b>{{ random9Latest.top4_list.join('') }}</b>（当天需购买4肖）</template>
+              <template v-else>开奖 <b>{{ pad(random9Latest.open_num) }}</b> · {{ random9Latest.open_zodiac }} → <b :style="random9Latest.hit?'color:var(--ok)':'color:var(--warn)'">{{ random9Latest.hit?'✓ 中':'✗ 空' }}</b> · 前4肖：<b>{{ random9Latest.top4_list.join('') }}</b></template>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px">
+              <div v-for="g in random9LatestGroups" :key="g.idx" style="font-size:11px;color:var(--ink2);font-family:Roboto Mono,monospace">组{{ g.idx }}：<span v-for="z in g.zodiacs" :key="z" class="tag" :style="random9Latest.top4_list.includes(z)?'background:#f0fdf4;color:#166534;border:1px solid #86efac':'background:#f3efe5;color:var(--ink2);border:1px solid var(--line)'" style="font-size:11px;margin:1px;padding:1px 6px">{{ z }}</span></div>
+            </div>
+            <div style="font-size:11px;color:var(--ink2)">投票：<span v-for="vg in random9VoteGroups" :key="vg.votes" style="margin-right:6px"><b>{{ vg.votes }}票</b>{{ vg.zodiacs.join('') }}</span></div>
+          </div>
+
+          <!-- 逐期明细 -->
+          <div class="table-scroll" style="max-height:460px">
+            <table class="data">
+              <thead><tr><th>日期</th><th>开奖</th><th>前4肖</th><th>票数</th><th>判定</th></tr></thead>
+              <tbody>
+                <tr v-for="r in random9Records" :key="r.date">
+                  <td style="font-family:Roboto Mono,monospace">{{ r.date.slice(5) }}</td>
+                  <td><template v-if="r.pending"><span style="color:var(--ink2)">待开</span></template><template v-else><b>{{ pad(r.open_num) }}</b><span style="color:var(--ink2)"> {{ r.open_zodiac }}</span></template></td>
+                  <td><b>{{ r.top4_list.join('') }}</b></td>
+                  <td style="font-family:Roboto Mono,monospace">{{ r.top4_votes_list.join('/') }}</td>
+                  <td><span v-if="r.pending" style="color:var(--ink2)">待开</span><span v-else :style="r.hit?'color:var(--ok);font-weight:700':'color:var(--warn)'">{{ r.hit?'✓中':'✗空' }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-mask" v-if="random9Loading" style="z-index:200">
+          <div class="modal" style="max-width:240px;text-align:center;padding:32px 24px">
+            <div class="spinner" style="width:36px;height:36px;border-width:3px;border-color:rgba(30,58,95,.2);border-top-color:#1e3a5f;margin:0 auto 14px"></div>
+            <div style="font-size:14px;color:#1e3a5f;font-weight:600">加载中…</div>
+          </div>
+        </div>
+      </template>
+
+      <template v-if="cur==='/hittrend'">
+        <div class="topbar"><h2>命中走势 · 按月对比</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-title">🎛️ 命中条件（各组独立设置）</div>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--ink2)">
+            <span style="display:flex;align-items:center;gap:4px"><b style="color:var(--ink)">尾数汇总</b>
+              <select v-model="tailHitStrategy" style="padding:3px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff"><option value="ge3">≥3票</option><option value="top7">Top7尾</option></select>
+            </span>
+            <span style="display:flex;align-items:center;gap:4px"><b style="color:var(--ink)">多组汇总</b>
+              <select v-model="zodiacHitStrategy" style="padding:3px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff"><option value="ge2">≥2肖</option><option value="ge3">≥3肖</option><option value="ge4">≥4肖</option></select>
+            </span>
+            <span style="display:flex;align-items:center;gap:4px"><b style="color:var(--ink)">四组汇</b>
+              <select v-model="sizuHitStrategy" style="padding:3px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff"><option value="ge2">≥2票</option><option value="ge1">≥1票</option></select>
+            </span>
+            <span style="display:flex;align-items:center;gap:4px"><b style="color:var(--ink)">高超额</b>
+              <select v-model="highExcessHitStrategy" style="padding:3px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff"><option value="ge2">≥2字段</option><option value="ge3">≥3字段</option><option value="ge4">≥4字段</option></select>
+            </span>
+            <span style="display:flex;align-items:center;gap:4px"><b style="color:var(--ink)">九肖</b>
+              <select v-model="jiuxiaoAiStrategy" style="padding:3px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff"><option value="top1">Top1</option><option value="top2">Top2</option><option value="top3">Top3</option><option value="top4">Top4</option><option value="top5">Top5</option></select>
+            </span>
+          </div>
+          <div style="font-size:11px;color:var(--ink2);margin-top:8px">绿=命中 · 红=未中 · 灰=待开。按月分组（新→旧），每月内五组横向对比。高超额仅 2026-10-06 起。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">🎨 命中走势（按月 × 五组）</div>
+          <div v-if="hitTrendCompare.length">
+            <div v-for="g in hitTrendCompare" :key="g.month" style="margin-bottom:18px">
+              <div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:6px;padding:4px 8px;background:#f6f3ec;border-radius:6px">{{ g.month }}（{{ g.tail.length || g.zodiac.length || g.sizu.length || g.highExcess.length || g.jiuxiao.length }} 期）</div>
+              <table style="width:100%;border-collapse:collapse">
+                <tr v-if="g.tail.length">
+                  <td style="width:72px;padding:4px 8px 4px 0;font-size:12px;color:var(--ink2);vertical-align:middle;white-space:nowrap">尾数汇总</td>
+                  <td style="padding:4px 0;vertical-align:middle"><div style="display:flex;gap:3px;flex-wrap:wrap"><div v-for="s in g.tail" :key="s.date" :title="'期'+s.period+' '+s.date+(s.hit===null?' 待开':' 开尾'+s.open_tail+(tailHitStrategy==='top7'?(s.hit?' Top7内':' 未进Top7'):' '+s.hit_count+'票'))" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:22px;height:22px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;padding:0 2px;cursor:default">{{ s.hit===null?'待':(s.hit?'中':'空') }}</div></div></td>
+                </tr>
+                <tr v-if="g.zodiac.length">
+                  <td style="width:72px;padding:4px 8px 4px 0;font-size:12px;color:var(--ink2);vertical-align:middle;white-space:nowrap">多组汇总</td>
+                  <td style="padding:4px 0;vertical-align:middle"><div style="display:flex;gap:3px;flex-wrap:wrap"><div v-for="s in g.zodiac" :key="s.date" :title="'期'+s.period+' '+s.date+(s.hit===null?' 待开':' 开'+s.open_zodiac+' '+s.hit_count+'票')" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:22px;height:22px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;padding:0 2px;cursor:default">{{ s.hit===null?'待':(s.hit?'中':'空') }}</div></div></td>
+                </tr>
+                <tr v-if="g.sizu.length">
+                  <td style="width:72px;padding:4px 8px 4px 0;font-size:12px;color:var(--ink2);vertical-align:middle;white-space:nowrap">四组汇</td>
+                  <td style="padding:4px 0;vertical-align:middle"><div style="display:flex;gap:3px;flex-wrap:wrap"><div v-for="s in g.sizu" :key="s.date" :title="'期'+s.period+' '+s.date+(s.hit===null?' 待开':' 开'+s.open_num+' '+s.hit_count+'票')" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:22px;height:22px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;padding:0 2px;cursor:default">{{ s.hit===null?'待':(s.hit?'中':'空') }}</div></div></td>
+                </tr>
+                <tr v-if="g.highExcess.length">
+                  <td style="width:72px;padding:4px 8px 4px 0;font-size:12px;color:var(--ink2);vertical-align:middle;white-space:nowrap">高超额</td>
+                  <td style="padding:4px 0;vertical-align:middle"><div style="display:flex;gap:3px;flex-wrap:wrap"><div v-for="s in g.highExcess" :key="s.date" :title="'期'+s.period+' '+s.date+' 开'+(s.open_num!=null?s.open_num:'—')+(s.hit===null?' 待开':(s.hit?' ≥'+highExcessHitStrategy.slice(2)+'字段命中('+s.hit_count+'票)':' '+s.hit_count+'票(<'+highExcessHitStrategy.slice(2)+')'))" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:22px;height:22px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;padding:0 2px;cursor:default">{{ s.hit===null?'待':(s.hit?'中':'空') }}</div></div></td>
+                </tr>
+                <tr v-if="g.jiuxiao.length">
+                  <td style="width:72px;padding:4px 8px 4px 0;font-size:12px;color:var(--ink2);vertical-align:middle;white-space:nowrap">九肖</td>
+                  <td style="padding:4px 0;vertical-align:middle"><div style="display:flex;gap:3px;flex-wrap:wrap"><div v-for="s in g.jiuxiao" :key="s.date" :title="s.period+' '+s.top1+'(票'+(s.top1_votes||0)+')'+(s.hit===null?' 待开':(s.hit?' 开'+s.open+' ✓中':' 开'+s.open+' ✗'))" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:22px;height:22px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;padding:0 2px;cursor:default">{{ s.hit===null?'待':(s.hit?'中':'空') }}</div></div></td>
+                </tr>
+              </table>
+            </div>
+          </div>
+          <div v-else style="font-size:12px;color:#b8b0a0;padding:20px 0;text-align:center">加载中…</div>
+        </div>
+      </template>
+
       <template v-if="cur==='/sizu'">
         <div class="topbar"><h2>四组汇 · 好运4组号码投票</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+
+        <!-- 命中走势 -->
+        <div class="card" style="margin-bottom:12px" v-if="sizuHitByMonth.length">
+          <div class="card-title">🎨 命中走势
+            <select v-model="sizuHitStrategy" style="margin-left:8px;padding:3px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
+              <option value="ge2">≥2票命中</option>
+              <option value="ge1">≥1票命中</option>
+            </select>
+            <span style="font-size:11px;color:var(--ink2);font-weight:400;margin-left:8px">（按月分组 · 绿=命中 红=未中 灰=待开）</span>
+          </div>
+          <div v-for="m in sizuHitByMonth" :key="m.month" style="margin-bottom:8px">
+            <div style="font-size:11px;color:var(--ink2);font-weight:600;margin-bottom:3px;font-family:Roboto Mono,monospace">{{ m.month }}（{{ m.items.length }} 期）</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap">
+              <div v-for="s in m.items" :key="s.date" :title="'期'+s.period+' '+s.date+(s.hit===null?' 待开':' 开'+s.open_num+' '+s.hit_count+'票')" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:24px;height:24px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;padding:0 3px;cursor:default">
+                {{ s.hit===null?'待':(s.hit?'中':'空') }}
+              </div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--ink2);margin-top:4px"><span style="color:#16a34a">■命中</span> <span style="color:#dc2626">■未中</span> <span style="color:#9ca3af">■待开</span> · 共 {{ sizuHitSeq.length }} 期（旧→新，按月分组）</div>
+        </div>
 
         <!-- 最新期投票概览 -->
         <div class="card" style="margin-bottom:12px">
@@ -3365,6 +3817,238 @@ table.data tr.warn td{background:var(--warnbg)}
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+          <div v-else style="font-size:12px;color:#b8b0a0">暂无数据</div>
+        </div>
+
+        <!-- 开出间隔分布（相邻两次开出的间隔期数） -->
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-title">📏 开出间隔分布（相邻两次开出的间隔期数 → 出现次数）</div>
+          <div style="font-size:12px;color:var(--ink2);margin-bottom:10px;line-height:1.7">口径：<b>328期开、329期又开 = 间隔1期</b>；<b>328期开、330期开 = 间隔2期</b>。统计好运八一~八四从「上次开出」到「下次开出」的间隔期数分布（1期~最长期各出现几次），<b style="color:#1e3a5f">深蓝 = 该组出现最多的间隔</b>。</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:8px">
+            <div v-for="name in sizu.sources" :key="name" style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fbfaf6">
+              <div style="font-size:13px;font-weight:700;color:#1e3a5f;margin-bottom:6px">{{ name }}</div>
+              <div style="font-size:11px;color:var(--ink2);margin-bottom:8px;line-height:1.6">命中 <b>{{ (sizuGapDist[name]||{}).hits||0 }}</b> 次 · 最长 <b>{{ (sizuGapDist[name]||{}).max_gap||0 }}</b> 期 · 平均 <b>{{ (sizuGapDist[name]||{}).avg_gap||0 }}</b> 期</div>
+              <div style="display:flex;flex-wrap:wrap;gap:4px">
+                <div v-for="g in (sizuGapDist[name]||{}).dist" :key="g.gap"
+                  :style="g.gap===((sizuGapDist[name]||{}).mode_gap)
+                    ? 'background:#1e3a5f;color:#fff;font-weight:800;border:1px solid #1e3a5f;border-radius:5px;padding:2px 6px;font-size:11px;white-space:nowrap'
+                    : 'background:#fff;color:#6b7280;border:1px solid var(--line);border-radius:5px;padding:2px 6px;font-size:11px;white-space:nowrap'">{{ g.gap }}期={{ g.count }}次</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6期追号循环演算（页签式：好运八一~八四） -->
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-title">🎯 6期追号循环演算（每期8码×10元 · 中470 · 6期不中止损）
+            <button class="btn btn-sm" @click="loadSizu()" style="float:right;padding:3px 10px;font-size:12px">🔄 手动更新</button>
+          </div>
+          <div style="font-size:12px;color:var(--ink2);margin-bottom:10px;line-height:1.7">口径：从起点连买该组8码，第N期命中=赚(470−80×N)；连续6期不中→止损亏480、下一期重新计起点。</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+            <button v-for="name in sizu.sources" :key="name" @click="sizuChaseTab = name"
+              :style="sizuChaseTab===name ? 'background:#1e3a5f;color:#fff;border:1px solid #1e3a5f' : 'background:#f3efe5;color:#4b5563;border:1px solid var(--line)'"
+              style="padding:4px 12px;border-radius:6px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px">
+              {{ name }}
+              <b v-if="sizuChase[name]" :style="sizuChaseTab===name ? 'color:#fff' : (sizuChase[name].total_profit>=0 ? 'color:#16a34a' : 'color:#dc2626')">{{ sizuChase[name].roi }}%</b>
+            </button>
+          </div>
+          <div v-if="sizuChase[sizuChaseTab]">
+            <div style="display:flex;gap:8px 24px;flex-wrap:wrap;margin-bottom:10px;font-size:13px">
+              <div>总盈亏 <b :style="{color: sizuChase[sizuChaseTab].total_profit>=0?'#16a34a':'#dc2626', fontSize:'22px'}">{{ sizuChase[sizuChaseTab].total_profit>=0?'+':'' }}{{ sizuChase[sizuChaseTab].total_profit }}</b> 元</div>
+              <div>ROI <b style="font-size:22px;color:#1e3a5f">{{ sizuChase[sizuChaseTab].roi }}%</b></div>
+              <div>循环 <b>{{ sizuChase[sizuChaseTab].total_cycles }}</b> 次 · 命中 <b style="color:#16a34a">{{ sizuChase[sizuChaseTab].hit_count }}</b> · 止损 <b style="color:#dc2626">{{ sizuChase[sizuChaseTab].stop_count }}</b> · 进行中 <b>{{ sizuChase[sizuChaseTab].pending_count }}</b></div>
+              <div>总投入 <b>{{ sizuChase[sizuChaseTab].total_bet }}</b> 元</div>
+            </div>
+            <div style="font-size:12px;color:var(--ink2);margin-bottom:10px">第几期命中分布：
+              <span v-for="k in 6" :key="k" style="margin-right:10px;white-space:nowrap">第{{ k }}期 <b>{{ sizuChase[sizuChaseTab].hit_by_k[k]||0 }}</b> 次</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">
+              <button @click="sizuChaseView='month'" :style="sizuChaseView==='month' ? 'background:#1e3a5f;color:#fff;border:1px solid #1e3a5f' : 'background:#f3efe5;color:#4b5563;border:1px solid var(--line)'" style="padding:3px 10px;border-radius:6px;font-size:12px;cursor:pointer">📅 按月</button>
+              <button @click="sizuChaseView='week'" :style="sizuChaseView==='week' ? 'background:#1e3a5f;color:#fff;border:1px solid #1e3a5f' : 'background:#f3efe5;color:#4b5563;border:1px solid var(--line)'" style="padding:3px 10px;border-radius:6px;font-size:12px;cursor:pointer">📅 按周</button>
+              <span style="font-size:11px;color:var(--ink2)">盈亏按月/周汇总（按循环起始日归属）</span>
+            </div>
+            <div class="table-scroll" style="max-height:280px;margin-bottom:12px">
+              <table class="data">
+                <thead>
+                  <tr>
+                    <th style="min-width:90px">{{ sizuChaseView==='month' ? '月份' : '周(周一)' }}</th>
+                    <th style="min-width:80px">盈亏(元)</th>
+                    <th style="min-width:52px">循环</th>
+                    <th style="min-width:52px">命中</th>
+                    <th style="min-width:52px">止损</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in (sizuChaseView==='month' ? sizuChase[sizuChaseTab].monthly : sizuChase[sizuChaseTab].weekly)" :key="r.key">
+                    <td>{{ r.key }}</td>
+                    <td :style="r.profit>=0?'color:#16a34a;font-weight:700':'color:#dc2626;font-weight:700'">{{ r.profit>=0?'+':'' }}{{ r.profit }}</td>
+                    <td>{{ r.cycles }}</td>
+                    <td>{{ r.hits }}</td>
+                    <td>{{ r.stops }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-scroll" style="max-height:420px">
+              <table class="data">
+                <thead>
+                  <tr>
+                    <th style="min-width:40px">#</th>
+                    <th style="min-width:110px">期数范围</th>
+                    <th style="min-width:56px">买几期</th>
+                    <th style="min-width:92px">结果</th>
+                    <th style="min-width:72px">盈亏(元)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(c, idx) in sizuChase[sizuChaseTab].cycles" :key="idx" :style="c.status==='hit'?'background:#f0fdf4':(c.status==='stop'?'background:#fef2f2':'')">
+                    <td>{{ idx+1 }}</td>
+                    <td>{{ c.start }}~{{ c.end }}</td>
+                    <td>{{ c.bet_periods }}</td>
+                    <td><span v-if="c.status==='hit'" style="color:#16a34a;font-weight:700">第{{ c.hit_k }}期中</span><span v-else-if="c.status==='stop'" style="color:#dc2626;font-weight:700">止损</span><span v-else style="color:#b8b0a0">进行中</span></td>
+                    <td :style="c.profit>=0?'color:#16a34a;font-weight:700':'color:#dc2626;font-weight:700'">{{ c.profit>=0?'+':'' }}{{ c.profit }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div v-else style="font-size:12px;color:#b8b0a0">暂无数据</div>
+        </div>
+
+        <!-- 连损递增追号循环演算 -->
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-title">🎯 连损递增追号循环演算（止损每号+5 · 命中归10 · 中470 · 6期不中止损）
+            <button class="btn btn-sm" @click="loadSizu()" style="float:right;padding:3px 10px;font-size:12px">🔄 手动更新</button>
+          </div>
+          <div style="font-size:12px;color:var(--ink2);margin-bottom:10px;line-height:1.7">口径：每号基准10元；连续止损N次后每号=10+5×N（止损1次→15、2次→20…）；命中即归零回10。第N期命中=赚(每号×47 − 每号×8×N)；连续6期不中→止损、下一期重开循环。</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+            <button v-for="name in sizu.sources" :key="name" @click="sizuChaseTab = name"
+              :style="sizuChaseTab===name ? 'background:#1e3a5f;color:#fff;border:1px solid #1e3a5f' : 'background:#f3efe5;color:#4b5563;border:1px solid var(--line)'"
+              style="padding:4px 12px;border-radius:6px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px">
+              {{ name }}
+              <b v-if="sizuChaseIncr[name]" :style="sizuChaseTab===name ? 'color:#fff' : (sizuChaseIncr[name].total_profit>=0 ? 'color:#16a34a' : 'color:#dc2626')">{{ sizuChaseIncr[name].roi }}%</b>
+            </button>
+          </div>
+          <div v-if="sizuChaseIncr[sizuChaseTab]">
+            <div style="display:flex;gap:8px 24px;flex-wrap:wrap;margin-bottom:10px;font-size:13px">
+              <div>总盈亏 <b :style="{color: sizuChaseIncr[sizuChaseTab].total_profit>=0?'#16a34a':'#dc2626', fontSize:'22px'}">{{ sizuChaseIncr[sizuChaseTab].total_profit>=0?'+':'' }}{{ sizuChaseIncr[sizuChaseTab].total_profit }}</b> 元</div>
+              <div>ROI <b style="font-size:22px;color:#1e3a5f">{{ sizuChaseIncr[sizuChaseTab].roi }}%</b></div>
+              <div>循环 <b>{{ sizuChaseIncr[sizuChaseTab].total_cycles }}</b> 次 · 命中 <b style="color:#16a34a">{{ sizuChaseIncr[sizuChaseTab].hit_count }}</b> · 止损 <b style="color:#dc2626">{{ sizuChaseIncr[sizuChaseTab].stop_count }}</b> · 进行中 <b>{{ sizuChaseIncr[sizuChaseTab].pending_count }}</b></div>
+              <div>总投入 <b>{{ sizuChaseIncr[sizuChaseTab].total_bet }}</b> 元</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">
+              <button @click="sizuChaseView='month'" :style="sizuChaseView==='month' ? 'background:#1e3a5f;color:#fff;border:1px solid #1e3a5f' : 'background:#f3efe5;color:#4b5563;border:1px solid var(--line)'" style="padding:3px 10px;border-radius:6px;font-size:12px;cursor:pointer">📅 按月</button>
+              <button @click="sizuChaseView='week'" :style="sizuChaseView==='week' ? 'background:#1e3a5f;color:#fff;border:1px solid #1e3a5f' : 'background:#f3efe5;color:#4b5563;border:1px solid var(--line)'" style="padding:3px 10px;border-radius:6px;font-size:12px;cursor:pointer">📅 按周</button>
+              <span style="font-size:11px;color:var(--ink2)">盈亏按月/周汇总（按循环起始日归属）</span>
+            </div>
+            <div class="table-scroll" style="max-height:280px;margin-bottom:12px">
+              <table class="data">
+                <thead>
+                  <tr>
+                    <th style="min-width:90px">{{ sizuChaseView==='month' ? '月份' : '周(周一)' }}</th>
+                    <th style="min-width:80px">盈亏(元)</th>
+                    <th style="min-width:52px">循环</th>
+                    <th style="min-width:52px">命中</th>
+                    <th style="min-width:52px">止损</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in (sizuChaseView==='month' ? sizuChaseIncr[sizuChaseTab].monthly : sizuChaseIncr[sizuChaseTab].weekly)" :key="r.key">
+                    <td>{{ r.key }}</td>
+                    <td :style="r.profit>=0?'color:#16a34a;font-weight:700':'color:#dc2626;font-weight:700'">{{ r.profit>=0?'+':'' }}{{ r.profit }}</td>
+                    <td>{{ r.cycles }}</td>
+                    <td>{{ r.hits }}</td>
+                    <td>{{ r.stops }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-scroll" style="max-height:420px">
+              <table class="data">
+                <thead>
+                  <tr>
+                    <th style="min-width:40px">#</th>
+                    <th style="min-width:100px">期数范围</th>
+                    <th style="min-width:48px">每号</th>
+                    <th style="min-width:56px">买几期</th>
+                    <th style="min-width:92px">结果</th>
+                    <th style="min-width:72px">盈亏(元)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(c, idx) in sizuChaseIncr[sizuChaseTab].cycles" :key="idx" :style="c.status==='hit'?'background:#f0fdf4':(c.status==='stop'?'background:#fef2f2':'')">
+                    <td>{{ idx+1 }}</td>
+                    <td>{{ c.start }}~{{ c.end }}</td>
+                    <td>{{ c.per }}</td>
+                    <td>{{ c.bet_periods }}</td>
+                    <td><span v-if="c.status==='hit'" style="color:#16a34a;font-weight:700">第{{ c.hit_k }}期中</span><span v-else-if="c.status==='stop'" style="color:#dc2626;font-weight:700">止损</span><span v-else style="color:#b8b0a0">进行中</span></td>
+                    <td :style="c.profit>=0?'color:#16a34a;font-weight:700':'color:#dc2626;font-weight:700'">{{ c.profit>=0?'+':'' }}{{ c.profit }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div v-else style="font-size:12px;color:#b8b0a0">暂无数据</div>
+        </div>
+
+        <!-- 盈利能力对比 -->
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-title">📊 盈利能力对比（固定10元 vs 连损递增 · 蓝字=该指标更优）
+            <button class="btn btn-sm" @click="loadSizu()" style="float:right;padding:3px 10px;font-size:12px">🔄 手动更新</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+            <button v-for="name in sizu.sources" :key="name" @click="sizuChaseTab = name"
+              :style="sizuChaseTab===name ? 'background:#1e3a5f;color:#fff;border:1px solid #1e3a5f' : 'background:#f3efe5;color:#4b5563;border:1px solid var(--line)'"
+              style="padding:4px 12px;border-radius:6px;font-size:12px;cursor:pointer">{{ name }}</button>
+          </div>
+          <div v-if="sizuCmp">
+            <div class="table-scroll">
+              <table class="data">
+                <thead>
+                  <tr>
+                    <th style="min-width:120px">指标</th>
+                    <th style="min-width:92px">固定10元</th>
+                    <th style="min-width:92px">连损递增</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>ROI</td>
+                    <td :style="sizuCmp.fixed.roi >= sizuCmp.incr.roi ? 'font-weight:800;color:#1e3a5f' : ''">{{ sizuCmp.fixed.roi }}%</td>
+                    <td :style="sizuCmp.incr.roi >= sizuCmp.fixed.roi ? 'font-weight:800;color:#1e3a5f' : ''">{{ sizuCmp.incr.roi }}%</td>
+                  </tr>
+                  <tr>
+                    <td>总盈亏(元)</td>
+                    <td :style="sizuCmp.fixed.total_profit >= sizuCmp.incr.total_profit ? 'font-weight:800;color:#1e3a5f' : ''">{{ sizuCmp.fixed.total_profit>=0?'+':'' }}{{ sizuCmp.fixed.total_profit }}</td>
+                    <td :style="sizuCmp.incr.total_profit >= sizuCmp.fixed.total_profit ? 'font-weight:800;color:#1e3a5f' : ''">{{ sizuCmp.incr.total_profit>=0?'+':'' }}{{ sizuCmp.incr.total_profit }}</td>
+                  </tr>
+                  <tr>
+                    <td>总投入(元)</td>
+                    <td :style="sizuCmp.fixed.total_bet <= sizuCmp.incr.total_bet ? 'font-weight:800;color:#1e3a5f' : ''">{{ sizuCmp.fixed.total_bet }}</td>
+                    <td :style="sizuCmp.incr.total_bet <= sizuCmp.fixed.total_bet ? 'font-weight:800;color:#1e3a5f' : ''">{{ sizuCmp.incr.total_bet }}</td>
+                  </tr>
+                  <tr>
+                    <td>最大回撤(元)</td>
+                    <td :style="sizuCmp.fixed.max_drawdown <= sizuCmp.incr.max_drawdown ? 'font-weight:800;color:#1e3a5f' : ''">{{ sizuCmp.fixed.max_drawdown }}</td>
+                    <td :style="sizuCmp.incr.max_drawdown <= sizuCmp.fixed.max_drawdown ? 'font-weight:800;color:#1e3a5f' : ''">{{ sizuCmp.incr.max_drawdown }}</td>
+                  </tr>
+                  <tr>
+                    <td>最大单循环亏损(元)</td>
+                    <td :style="sizuCmp.fixed.max_single_loss >= sizuCmp.incr.max_single_loss ? 'font-weight:800;color:#1e3a5f' : ''">{{ sizuCmp.fixed.max_single_loss }}</td>
+                    <td :style="sizuCmp.incr.max_single_loss >= sizuCmp.fixed.max_single_loss ? 'font-weight:800;color:#1e3a5f' : ''">{{ sizuCmp.incr.max_single_loss }}</td>
+                  </tr>
+                  <tr>
+                    <td>最大连续止损(次)</td>
+                    <td :style="sizuCmp.fixed.max_stop_streak <= sizuCmp.incr.max_stop_streak ? 'font-weight:800;color:#1e3a5f' : ''">{{ sizuCmp.fixed.max_stop_streak }}</td>
+                    <td :style="sizuCmp.incr.max_stop_streak <= sizuCmp.fixed.max_stop_streak ? 'font-weight:800;color:#1e3a5f' : ''">{{ sizuCmp.incr.max_stop_streak }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div style="margin-top:12px;padding:10px 12px;background:#fefce8;border:1px solid #facc15;border-radius:8px;font-size:13px;line-height:1.7">
+              <b style="color:#854d0e">📌 结论：</b>{{ sizuCmp.conclusion }}
             </div>
           </div>
           <div v-else style="font-size:12px;color:#b8b0a0">暂无数据</div>
@@ -4122,6 +4806,7 @@ table.data tr.warn td{background:var(--warnbg)}
             <span style="float:right;display:inline-flex;align-items:center;gap:8px">
               <span style="font-size:12px;color:var(--ink2)">CDP 采集实例：<b :style="'color:' + (cdpRunning ? 'var(--ok)' : '#dc2626')">{{ cdpRunning ? '✅ 已启动' : '❌ 未启动' }}</b></span>
               <button class="btn btn-sm" :class="{loading:cdpStarting}" :disabled="cdpStarting" @click="startCdp" style="padding:4px 12px;font-size:12px;background:var(--btn2);color:#fff;border:none;border-radius:8px"><span v-if="cdpStarting" class="spinner"></span>{{ cdpStarting ? '启动中…' : '▶ 启动 CDP' }}</button>
+              <button class="btn btn-sm" :class="{loading:cdpRepairing}" :disabled="cdpRepairing" @click="repairCdp" title="采集卡死/请求失败时点此强制重启采集实例，清理卡死的标签页" style="padding:4px 12px;font-size:12px;background:#dc2626;color:#fff;border:none;border-radius:8px"><span v-if="cdpRepairing" class="spinner"></span>{{ cdpRepairing ? '修复中…' : '🔧 一键修复' }}</button>
               <button class="btn btn-sm" :class="{loading:fetchingAll}" :disabled="fetchingAll || !!fetchingSiteKey" @click="fetchAllSites" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:8px"><span v-if="fetchingAll" class="spinner"></span>{{ fetchingAll ? '采集中…' : '⚡ 一键采集全部' }}</button>
             </span>
           </div>
@@ -4981,6 +5666,7 @@ createApp({
     const highExcess = ref(null);
     const highExcessOrder = ref(null);
     const highExcessConsensus = ref(null);
+    const highExcessOrderPlan = ref(null);
     const highExcessLoading = ref(false);
     const highExcessYearMonth = ref('');
     const highExcessSource = ref('');
@@ -4994,21 +5680,24 @@ createApp({
       _heBegin();
       try {
         const q = highExcessYearMonth.value ? '?year_month=' + encodeURIComponent(highExcessYearMonth.value) : '';
-        const [d, order, consensus] = await Promise.all([
+        const [d, order, consensus, plan] = await Promise.all([
           api('GET', '/api/highExcess' + q),
           api('GET', '/api/highExcessOrder'),
           api('GET', '/api/highExcessConsensusOrder'),
+          api('GET', '/api/highExcessOrderPlan'),
         ]);
         highExcess.value = d;
         highExcessOrder.value = order;
         highExcessConsensus.value = consensus;
+        highExcessOrderPlan.value = plan;
         if (!highExcessPickedFields.value.length) {
-          const buy = d.buy_fields || [];
-          if (buy.length) {
-            // 默认选中「当天选中的 5 组下单字段」，与逐日明细橙底标注一致
+          const ledgerFields = (order && order.fields) ? order.fields : [];
+          if (ledgerFields.length) {
+            // 默认选中台账固定字段（5 组下单字段），与逐日明细/今日可下单同源
+            highExcessPickedFields.value = ledgerFields.map(x => x.field);
+          } else {
+            const buy = d.buy_fields || [];
             highExcessPickedFields.value = buy.map(x => x.field);
-          } else if (d.daily_fields && d.daily_fields.length) {
-            highExcessPickedFields.value = d.daily_fields.map(x => x.field);
           }
         }
         await loadHighExcessBacktest();
@@ -5043,6 +5732,98 @@ createApp({
       const o = highExcessOrder.value;
       return (o && o.summary) ? o.summary : null;
     });
+    // 台账字段列定义（后端 /api/highExcessOrder 返回 fields，固定5组顺序）
+    const highExcessLedgerFields = computed(() => {
+      const o = highExcessOrder.value;
+      return (o && o.fields) ? o.fields : [];
+    });
+    // 台账最新一期（未结算 = 今日真实下单）
+    const highExcessLatestOrder = computed(() => {
+      const recs = highExcessOrderRecords.value || [];
+      return recs.length ? recs[0] : null;
+    });
+    // 台账逐期明细（旧→新），每期字段按 field 建 map 供表格对齐
+    const highExcessLedgerRows = computed(() => {
+      return [...highExcessOrderRecords.value].reverse().map(r => {
+        const fieldMap = {};
+        for (const f of (r.fields || [])) fieldMap[f.field] = f;
+        return { date: r.date, period: r.period, open_num: r.open_num, fields: fieldMap, profit: r.profit };
+      });
+    });
+    // 台账「恰好N票」分层回测（每号5元命中赢235，与方案演算同源同口径）
+    const highExcessExactPlans = computed(() => {
+      const plan = highExcessOrderPlan.value;
+      return (plan && plan.exact_plans) ? plan.exact_plans : [];
+    });
+    // 高超额：下单命中走势（固化台账 → 每期命中/未中/待开 红绿色块，按月分组；命中 = 开奖号被 ≥N 个下单字段同时预测）
+    // 只显示四九五尾接入后（2026-10-06 起）的数据，避免混入早前 4 字段口径
+    const highExcessHitStrategy = ref('ge3');  // ge2 = ≥2字段, ge3 = ≥3字段, ge4 = ≥4字段
+    const highExcessHitSeq = computed(() => {
+      const recs = highExcessOrderRecords.value || [];
+      const thr = highExcessHitStrategy.value === 'ge2' ? 2 : (highExcessHitStrategy.value === 'ge4' ? 4 : 3);
+      return [...recs].reverse().filter(r => r.date >= '2026-10-06').map(r => {
+        let hit = null;
+        let voteCount = null;
+        if (r.open_num != null) {
+          voteCount = (r.fields || []).filter(f => f.hit === 1).length;
+          hit = voteCount >= thr;
+        }
+        return { date: r.date, period: r.period, open_num: r.open_num, hit, hit_count: voteCount, profit: r.profit };
+      });
+    });
+    const highExcessHitByMonth = computed(() => {
+      const groups = [];
+      let cur = null;
+      for (const s of highExcessHitSeq.value) {
+        const month = s.date.slice(0, 7);
+        if (!cur || cur.month !== month) {
+          cur = { month, items: [] };
+          groups.push(cur);
+        }
+        cur.items.push(s);
+      }
+      return groups;
+    });
+    // 下单命中走势（台账 profit 口径，高超额 tab 内使用）：绿=该期盈利 红=亏损 灰=待开
+    const highExcessLedgerHitSeq = computed(() => {
+      const recs = highExcessOrderRecords.value || [];
+      return [...recs].reverse().map(r => {
+        let hit = null;
+        let hitCount = null;
+        if (r.open_num != null) {
+          hitCount = (r.fields || []).filter(f => f.hit === 1).length;
+          hit = (r.profit || 0) > 0;
+        }
+        return { date: r.date, period: r.period, open_num: r.open_num, hit, hit_count: hitCount, profit: r.profit };
+      });
+    });
+    const highExcessLedgerHitByMonth = computed(() => {
+      const groups = [];
+      let cur = null;
+      for (const s of highExcessLedgerHitSeq.value) {
+        const month = s.date.slice(0, 7);
+        if (!cur || cur.month !== month) {
+          cur = { month, items: [] };
+          groups.push(cur);
+        }
+        cur.items.push(s);
+      }
+      return groups;
+    });
+    // 下单方案演算：按票数阈值分层回测，ROI 最高高亮 + 逐期明细展开
+    const planDetailOpen = ref(null);
+    const maxPlanRoi = computed(() => {
+      const plans = (highExcessOrderPlan.value && highExcessOrderPlan.value.plans) || [];
+      return plans.length ? Math.max(...plans.map(p => p.roi)) : 0;
+    });
+    const curPlanDetail = computed(() => {
+      if (!planDetailOpen.value) return null;
+      const plans = (highExcessOrderPlan.value && highExcessOrderPlan.value.plans) || [];
+      return plans.find(p => p.threshold === planDetailOpen.value) || null;
+    });
+    function togglePlanDetail(th) {
+      planDetailOpen.value = planDetailOpen.value === th ? null : th;
+    }
     const highExcessTypeStat = computed(() => {
       const recs = highExcessOrderRecords.value;
       const stat = {};
@@ -5080,22 +5861,24 @@ createApp({
     });
     // 高超额：组投票选号（选多组·至少2组·投票选出当前期号码，按票数分组可单独复制）
     const highExcessPickedFields = ref([]);
-    const highExcessCurrent = computed(() => {
-      const d = highExcess.value;
-      return (d && d.current) ? d.current : null;
+    const highExcessLatestFields = computed(() => {
+      const latest = highExcessLatestOrder.value;
+      return (latest && latest.fields) ? latest.fields : [];
     });
     const highExcessPickPeriod = computed(() => {
-      const c = highExcessCurrent.value;
+      const c = highExcessLatestOrder.value;
       return c ? (c.period + ' · ' + c.date) : '';
     });
     const highExcessVoteResult = computed(() => {
-      const c = highExcessCurrent.value;
-      if (!c) return [];
+      const fields = highExcessLatestFields.value;
+      if (!fields.length) return [];
       const picks = highExcessPickedFields.value;
       if (picks.length < 2) return [];
+      const fieldMap = {};
+      for (const f of fields) fieldMap[f.field] = f;
       const votes = {};
       for (const f of picks) {
-        const v = c.vals && c.vals[f];
+        const v = fieldMap[f];
         if (!v || !v.nums || !v.nums.length) continue;
         for (const n of v.nums) votes[n] = (votes[n] || 0) + 1;
       }
@@ -5244,6 +6027,7 @@ createApp({
     const fetchingSiteKey = ref('');
     const cdpRunning = ref(false);
     const cdpStarting = ref(false);
+    const cdpRepairing = ref(false);
     async function loadPredictSites(){
       try {
         const d = await api('GET', '/api/predictSite/config');
@@ -5298,6 +6082,17 @@ createApp({
       } catch(e){ toast(e.message); }
       finally { cdpStarting.value = false; }
     }
+    async function repairCdp(){
+      if (cdpRepairing.value) return;
+      cdpRepairing.value = true;
+      try {
+        const r = await api('POST', '/api/predictSite/repair');
+        cdpRunning.value = !!r.ok;
+        toast(r.ok ? '🔧 已强制重启采集实例，卡死的标签页已清理，可重新采集 ✅' : '修复失败，请稍后重试');
+        if (r.ok) checkCdpStatus();
+      } catch(e){ toast(e.message); }
+      finally { cdpRepairing.value = false; }
+    }
     // —— 链接清理（滞留 tab）：提取 → 去重 → 删除 ——
     const cdpTabs = ref([]);
     const tabsLoading = ref(false);
@@ -5346,8 +6141,11 @@ createApp({
       else if (cur.value === '/highexcess') loadHighExcess();
       else if (cur.value === '/tailsummary') loadTailTrack();
       else if (cur.value === '/zodiacsummary') loadZodiacSource();
+      else if (cur.value === '/sizedanshuang') loadSizeOddeven();
       else if (cur.value === '/jiuxiao') loadJiuxiao();
+      else if (cur.value === '/random9') loadRandom9();
       else if (cur.value === '/sizu') loadSizu();
+      else if (cur.value === '/hittrend') loadHitTrend();
       else if (cur.value === '/numtrack') loadNumTrack();
       else if (cur.value === '/predictsite') loadPredictSitePage();
       else if (cur.value === '/signaltrack') loadSignalTrack();
@@ -5670,6 +6468,35 @@ createApp({
         _tailLoadEnd();
       }
     }
+    // 尾数汇总：命中走势（策略可切换：≥3票 或 Top7尾 → 红绿色块，按月分组）
+    const tailHitStrategy = ref('ge3');  // ge3 = ≥3票, top7 = Top7尾
+    const tailHitSeq = computed(() => {
+      const recs = tailSource.value.records || [];
+      const st = tailHitStrategy.value;
+      return recs.map(r => {
+        let hit = null, voteCount = null;
+        if (!r.pending && r.open_tail != null) {
+          voteCount = (r.votes && r.votes[r.open_tail]) || 0;
+          if (st === 'top7') {
+            const ranked = Object.keys(r.votes || {}).map(Number).sort((a, b) => ((r.votes[b] || 0) - (r.votes[a] || 0)) || (a - b));
+            hit = ranked.slice(0, 7).includes(Number(r.open_tail));
+          } else {
+            hit = voteCount >= 3;
+          }
+        }
+        return { date: r.date, period: r.period, open_tail: r.open_tail, hit, hit_count: voteCount };
+      });
+    });
+    const tailHitByMonth = computed(() => {
+      const groups = [];
+      let cur = null;
+      for (const s of tailHitSeq.value) {
+        const month = s.date.slice(0, 7);
+        if (!cur || cur.month !== month) { cur = { month, items: [] }; groups.push(cur); }
+        cur.items.push(s);
+      }
+      return groups;
+    });
     // ====== 尾数来源投票 · 按日期查询 + 按票数分组尾号 + 复制 ======
     const tailQueryDate = ref('');
     const tailSourceRecords = computed(() => [...(tailSource.value.records || [])].reverse());
@@ -5745,6 +6572,55 @@ createApp({
       } finally {
         _zodiacLoadEnd();
       }
+    }
+    // 多组肖汇：命中走势（开奖生肖得票 ≥2/≥3/≥4 肖 → 红绿色块，按月分组）
+    const zodiacHitStrategy = ref('ge2');  // ge2 = ≥2肖, ge3 = ≥3肖, ge4 = ≥4肖
+    const zodiacHitSeq = computed(() => {
+      const recs = zodiacSource.value.records || [];
+      const thr = zodiacHitStrategy.value === 'ge3' ? 3 : (zodiacHitStrategy.value === 'ge4' ? 4 : 2);
+      return recs.map(r => {
+        let hit = null, voteCount = null;
+        if (!r.pending && r.open_zodiac) {
+          voteCount = (r.votes && r.votes[r.open_zodiac]) || 0;
+          hit = voteCount >= thr;
+        }
+        return { date: r.date, period: r.period, open_zodiac: r.open_zodiac, hit, hit_count: voteCount };
+      });
+    });
+    const zodiacHitByMonth = computed(() => {
+      const groups = [];
+      let cur = null;
+      for (const s of zodiacHitSeq.value) {
+        const month = s.date.slice(0, 7);
+        if (!cur || cur.month !== month) { cur = { month, items: [] }; groups.push(cur); }
+        cur.items.push(s);
+      }
+      return groups;
+    });
+    // ====== 大小单双来源投票（大小 6 来源 / 单双 8 来源）======
+    const soData = ref({
+      size: { sources: [], records: [], summary: {}, total_periods: 0 },
+      oddeven: { sources: [], records: [], summary: {}, total_periods: 0 },
+    });
+    const soLoading = ref(false);
+    const soCards = [
+      { key: 'size', title: '🟢 大小', side_big: '大', side_small: '小',
+        desc: '6 来源（鬼大小 / 诸葛大小中特 / 米老大小 / 四九大数小数 / 金多大小 / 49导航大小）每期预测大/小 → 投票 → 多数方作购买决策 → 对比开奖算命中。' },
+      { key: 'oddeven', title: '🔵 单双', side_big: '单', side_small: '双',
+        desc: '8 来源（风云单双 / 聚宝单双 / 米老单双 / 大赢单双 / 四九单双中特 / 藏宝金牌单双 / 澳刘单双 / 金多单双）每期预测单/双 → 投票 → 多数方作购买决策 → 对比开奖算命中。' },
+    ];
+    async function loadSizeOddeven() {
+      soLoading.value = true;
+      try {
+        soData.value = await api('GET', '/api/sizeOddevenSource/overview');
+      } catch (e) {
+        soData.value = { size: { sources: [], records: [], summary: {}, total_periods: 0 }, oddeven: { sources: [], records: [], summary: {}, total_periods: 0 } };
+      } finally {
+        soLoading.value = false;
+      }
+    }
+    function soRecords(key) {
+      return [...((soData.value[key] || {}).records || [])].reverse();
     }
     // Top1 肖 样本外前向跟踪
     const zodiacTop1Forward = ref({ stats: { n: 0 }, records: [] });
@@ -5887,11 +6763,42 @@ createApp({
         ]);
       } finally { _sizuLoadEnd(); }
     }
+    // 四组汇：命中走势（策略可切换：≥1票 或 ≥2票 → 红绿色块，按月分组）
+    const sizuHitStrategy = ref('ge2');  // ge1 = ≥1票, ge2 = ≥2票
+    const sizuHitSeq = computed(() => {
+      const recs = sizu.value.records || [];
+      const thr = sizuHitStrategy.value === 'ge1' ? 1 : 2;
+      return recs.map(r => {
+        let hit = null, voteCount = null;
+        if (!r.pending && r.open_num != null) {
+          voteCount = (r.votes && r.votes[r.open_num]) || 0;
+          hit = voteCount >= thr;
+        }
+        return { date: r.date, period: r.period, open_num: r.open_num, hit, hit_count: voteCount };
+      });
+    });
+    const sizuHitByMonth = computed(() => {
+      const groups = [];
+      let cur = null;
+      for (const s of sizuHitSeq.value) {
+        const month = s.date.slice(0, 7);
+        if (!cur || cur.month !== month) { cur = { month, items: [] }; groups.push(cur); }
+        cur.items.push(s);
+      }
+      return groups;
+    });
     const sizuLatest = computed(() => {
       const recs = sizu.value.records || [];
       return recs.length ? recs[recs.length - 1] : null;
     });
     const sizuRecordsReversed = computed(() => [...(sizu.value.records || [])].reverse());
+    const sizuGapDist = computed(() => sizu.value.gap_dist || {});
+    const sizuChase = computed(() => sizu.value.sizu_chase || {});
+    const sizuChaseIncr = computed(() => sizu.value.sizu_chase_incr || {});
+    const sizuCompare = computed(() => sizu.value.sizu_compare || {});
+    const sizuChaseTab = ref('好运八一');
+    const sizuChaseView = ref('month');  // month=按月, week=按周
+    const sizuCmp = computed(() => sizuCompare.value[sizuChaseTab.value] || null);
     const sizuVoteGroups = computed(() => {
       if (!sizuLatest.value) return [];
       const votes = sizuLatest.value.votes || {};
@@ -6110,6 +7017,16 @@ createApp({
         _jiuxiaoLoadEnd();
       }
     }
+    // 命中走势总览：并行加载 5 个 tab 的数据源（尾数/多组肖/四组汇/高超额/九肖）
+    async function loadHitTrend() {
+      await Promise.all([
+        loadTailTrack(),
+        loadZodiacSource(),
+        loadSizu(),
+        loadHighExcess(),
+        loadJiuxiao(),
+      ]);
+    }
     const jiuxiaoQueryDate = ref('');
     const jiuxiaoSourceRecords = computed(() => [...(jiuxiaoSource.value.records || [])].reverse());
     const jiuxiaoQueryRec = computed(() => {
@@ -6181,9 +7098,40 @@ createApp({
       const st = jiuxiaoAiStrategy.value;
       return recs.slice(-36).map(r => {
         if (r.pending) return { date: r.date, period: r.period, top1: r.top1, top1_votes: r.top1_votes, open: null, hit: null };
-        const picks = st === 'top2' ? [r.top1, r.top2] : st === 'top3' ? [r.top1, r.top2, r.top3] : [r.top1];
+        const picks = st === 'top2' ? [r.top1, r.top2] : st === 'top3' ? [r.top1, r.top2, r.top3] : st === 'top4' ? [r.top1, r.top2, r.top3, r.top4] : st === 'top5' ? [r.top1, r.top2, r.top3, r.top4, r.top5] : [r.top1];
         return { date: r.date, period: r.period, top1: r.top1, top1_votes: r.top1_votes, open: r.open_zodiac, hit: picks.includes(r.open_zodiac) };
       });
+    });
+    const jiuxiaoColorByMonth = computed(() => {
+      const groups = [];
+      let cur = null;
+      for (const s of jiuxiaoColorSeq.value) {
+        const month = s.date.slice(0, 7);
+        if (!cur || cur.month !== month) {
+          cur = { month, items: [] };
+          groups.push(cur);
+        }
+        cur.items.push(s);
+      }
+      return groups;
+    });
+    // 命中走势对比：按月合并 5 组走势（最新月份在前），每月内 5 组横向对比
+    const hitTrendCompare = computed(() => {
+      const mk = arr => { const m = {}; (arr || []).forEach(x => m[x.month] = x.items || []); return m; };
+      const tailM = mk(tailHitByMonth.value);
+      const zodiacM = mk(zodiacHitByMonth.value);
+      const sizuM = mk(sizuHitByMonth.value);
+      const heM = mk(highExcessHitByMonth.value);
+      const jxM = mk(jiuxiaoColorByMonth.value);
+      const months = new Set([...Object.keys(tailM), ...Object.keys(zodiacM), ...Object.keys(sizuM), ...Object.keys(heM), ...Object.keys(jxM)]);
+      return [...months].sort().reverse().map(month => ({
+        month,
+        tail: tailM[month] || [],
+        zodiac: zodiacM[month] || [],
+        sizu: sizuM[month] || [],
+        highExcess: heM[month] || [],
+        jiuxiao: jxM[month] || [],
+      }));
     });
     const jiuxiaoMatrix = computed(() => {
       const recs = (jiuxiaoSource.value.records || []);
@@ -6209,6 +7157,84 @@ createApp({
         else jiuxiaoAiError.value = d.error || '演算失败';
       } catch (e) { jiuxiaoAiError.value = '演算失败：' + (e.message || e); }
       finally { jiuxiaoAiLoading.value = false; }
+    }
+    // ====== 随机9肖（每天10组随机9肖 → 投票 → 前4肖判中/空，随机基准对照）======
+    const random9 = ref({ records: [], summary: {}, monthly: [], total_periods: 0, start_date: '', end_date: '' });
+    const random9Loading = ref(false);
+    async function loadRandom9() {
+      random9Loading.value = true;
+      try {
+        random9.value = await api('GET', '/api/random9/overview');
+      } catch (e) {
+        random9.value = { records: [], summary: {}, monthly: [], total_periods: 0, start_date: '', end_date: '' };
+      }
+      try {
+        random9Chase.value = await api('GET', '/api/random9/chase');
+      } catch (e) {
+        random9Chase.value = { total_rounds: 0, hits: 0, misses: 0, hit_rate: 0, max_hit_streak: 0, max_miss_streak: 0, total_profit: 0, rounds: [], monthly: [] };
+      } finally {
+        random9Loading.value = false;
+      }
+    }
+    const random9Chase = ref({ total_rounds: 0, hits: 0, misses: 0, hit_rate: 0, max_hit_streak: 0, max_miss_streak: 0, total_profit: 0, rounds: [], monthly: [] });
+    const random9ChaseRounds = computed(() => [...(random9Chase.value.rounds || [])].reverse());
+    const random9Records = computed(() => [...(random9.value.records || [])].reverse());
+    const random9Latest = computed(() => {
+      const recs = random9.value.records || [];
+      return recs.length ? recs[recs.length - 1] : null;
+    });
+    const random9LatestGroups = computed(() => {
+      const r = random9Latest.value;
+      if (!r || !r.groups) return [];
+      return r.groups.map((g, i) => ({ idx: i + 1, zodiacs: g }));
+    });
+    const random9VoteGroups = computed(() => {
+      const r = random9Latest.value;
+      if (!r || !r.votes) return [];
+      const byVotes = {};
+      for (const [z, v] of Object.entries(r.votes)) {
+        if (!v || v <= 0) continue;
+        (byVotes[v] = byVotes[v] || []).push(z);
+      }
+      return Object.keys(byVotes).map(Number).sort((a, b) => b - a).map(v => ({ votes: v, zodiacs: byVotes[v] }));
+    });
+    const random9AiStrategy = ref('top4');
+    const random9Ai = ref('');
+    const random9AiLoading = ref(false);
+    const random9AiError = ref('');
+    const random9ColorSeq = computed(() => {
+      const recs = random9.value.records || [];
+      const st = random9AiStrategy.value;
+      const n = st === 'top1' ? 1 : st === 'top2' ? 2 : st === 'top3' ? 3 : 4;
+      return recs.map(r => {
+        if (r.pending) return { date: r.date, open: null, open_num: null, top1: r.top1, top1_votes: r.top1_votes, top4_list: r.top4_list, hit: null };
+        const picks = [r.top1, r.top2, r.top3, r.top4].slice(0, n);
+        return { date: r.date, open: r.open_zodiac, open_num: r.open_num, top1: r.top1, top1_votes: r.top1_votes, top4_list: r.top4_list, hit: picks.includes(r.open_zodiac) };
+      });
+    });
+    const random9ColorByMonth = computed(() => {
+      const groups = [];
+      let cur = null;
+      for (const s of random9ColorSeq.value) {
+        const month = s.date.slice(0, 7);
+        if (!cur || cur.month !== month) {
+          cur = { month, items: [] };
+          groups.push(cur);
+        }
+        cur.items.push(s);
+      }
+      return groups;
+    });
+    async function runRandom9Ai() {
+      random9AiLoading.value = true;
+      random9AiError.value = '';
+      random9Ai.value = '';
+      try {
+        const d = await api('GET', '/api/random9/aiAnalysis?strategy=' + random9AiStrategy.value);
+        if (d.ok) random9Ai.value = d.analysis;
+        else random9AiError.value = d.error || '演算失败';
+      } catch (e) { random9AiError.value = '演算失败：' + (e.message || e); }
+      finally { random9AiLoading.value = false; }
     }
     // ====== 号码跟踪（4家28栏目 N×5 叠加）======
     const numTrack = ref({ summary: null, n_dist: [], monthly: [], daily: [], bet: 5 });
@@ -6818,7 +7844,7 @@ createApp({
       dash, recs, recPage, recTotal, recTotalPages, recPageSize, recFilter, selectedIds, allSelected,
       cycles, histories, dimStats, st, coreSummary, otherSummary, warnOffset, users, roles, menus_all, selRoleId, selRoleMenus,
       dimTab, dimDict, dimCur, curDim, loadDimDict, tagRankStyle, copyTagNumbers,
-      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, realOrder, realOrderFrom, realOrderTo, realOrderType, orderTypeLabel, loadRealOrder, setRealOrderRange, realOrderRegen, realOrderRegenLoading, realOrderDaily, realOrderRisk, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, jiuxiaoSource, loadJiuxiao, jiuxiaoLoading, jiuxiaoQueryDate, jiuxiaoQueryRec, jiuxiaoQueryGroups, jiuxiaoSourceRecords, copyJiuxiaoGroup, copyJiuxiaoGroupNums, jiuxiaoTlKey, jiuxiaoTlView, jiuxiaoTlData, jiuxiaoTlConclusion, jiuxiaoAiStrategy, jiuxiaoAi, jiuxiaoAiLoading, jiuxiaoAiError, jiuxiaoColorSeq, jiuxiaoMatrix, runJiuxiaoAi, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuLatest, sizuRecordsReversed, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
+      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, realOrder, realOrderFrom, realOrderTo, realOrderType, orderTypeLabel, loadRealOrder, setRealOrderRange, realOrderRegen, realOrderRegenLoading, realOrderDaily, realOrderRisk, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, tailHitStrategy, tailHitSeq, tailHitByMonth, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, zodiacHitStrategy, zodiacHitSeq, zodiacHitByMonth, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, soData, soLoading, soCards, loadSizeOddeven, soRecords, jiuxiaoSource, loadJiuxiao, loadHitTrend, jiuxiaoLoading, jiuxiaoQueryDate, jiuxiaoQueryRec, jiuxiaoQueryGroups, jiuxiaoSourceRecords, copyJiuxiaoGroup, copyJiuxiaoGroupNums, jiuxiaoTlKey, jiuxiaoTlView, jiuxiaoTlData, jiuxiaoTlConclusion, jiuxiaoAiStrategy, jiuxiaoAi, jiuxiaoAiLoading, jiuxiaoAiError, jiuxiaoColorSeq, jiuxiaoColorByMonth, jiuxiaoMatrix, hitTrendCompare, runJiuxiaoAi, random9, loadRandom9, random9Loading, random9Chase, random9ChaseRounds, random9Records, random9Latest, random9LatestGroups, random9VoteGroups, random9AiStrategy, random9Ai, random9AiLoading, random9AiError, random9ColorSeq, random9ColorByMonth, runRandom9Ai, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuHitStrategy, sizuHitSeq, sizuHitByMonth, sizuLatest, sizuRecordsReversed, sizuGapDist, sizuChase, sizuChaseIncr, sizuCompare, sizuChaseTab, sizuChaseView, sizuCmp, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
       schemeList, schemeFilter, schemeFilters, schemeScanning, schemeScanMsg, schemeTotal, loadSchemeList, runSchemeScan, runSchemeForward, schemeStatusText, schemeStatusStyle, overfitText, overfitStyle,
       picksList, picksDate, schemeDetailOpen, schemeDetailName, schemeDetailList, schemeDetailLoading, loadSchemePicks, fmtPicks, recentSeqStr, copySchemePicks, copyAllPicks, toggleSchemeDetail,
       featuredList, filteredPicks, showOnlyPicks, schemeDetailSummary, copyFeatured, paperTrade, loadPaperTrade, consensus, loadConsensus, copyConsensus, rolling, loadRolling, showRolling, generalize, loadGeneralize, showGeneralize,
@@ -6827,8 +7853,8 @@ createApp({
       mgFamily, mgFamilies, mgConstraints, mgCols, mgRows, mgTotal, mgPage, mgPages, mgPeriod, mgDateFrom, mgDateTo, mgHitFamilies, mgHitPeriods, loadMultiGroup, loadMultiGroupPage, mgEditing, mgEditVal, mgStartEdit, mgSaveEdit, mgCancelEdit,
       mg2Family, mg2Families, mg2Constraints, mg2Cols, mg2Rows, mg2Total, mg2Page, mg2Pages, mg2Period, mg2DateFrom, mg2DateTo, mg2HitFamilies, mg2HitPeriods, loadMultiGroup2, loadMultiGroup2Page, mg2Editing, mg2EditVal, mg2StartEdit, mg2SaveEdit, mg2CancelEdit,
       mg3Family, mg3Families, mg3Constraints, mg3Cols, mg3Rows, mg3Total, mg3Page, mg3Pages, mg3Period, mg3DateFrom, mg3DateTo, mg3HitFamilies, mg3HitPeriods, loadMultiGroup3, loadMultiGroup3Page, mg3Editing, mg3EditVal, mg3StartEdit, mg3SaveEdit, mg3CancelEdit,
-      highExcess, highExcessOrder, highExcessConsensus, highExcessLoading, highExcessYearMonth, highExcessSource, highExcessType, highExcessList, highExcessTypeLabel, highExcessDailyFields, highExcessDaily, highExcessBuyFields, highExcessOrderRecords, highExcessOrderSummary, highExcessTypeStat, highExcessConsensusSummary, highExcessConsensusVoteStat, highExcessConsensusRecords, highExcessPickedFields, highExcessCurrent, highExcessPickPeriod, highExcessVoteGroups, highExcessGe2Nums, highExcessAllNums, copyHighExcessVoteGroup, copyHighExcessGe2, copyHighExcessAll, highExcessBacktest, loadHighExcessBacktest, loadHighExcess,
-      predictSites, fetchLogs, fetchLogTotal, fetchLogPage, loadPredictSites, savePredictSite, fetchSite, fetchAllSites, loadFetchLogs, fetchingAll, fetchingSiteKey, cdpRunning, cdpStarting, checkCdpStatus, startCdp, cdpTabs, tabsLoading, tabsLoaded, tabsSummary, loadCdpTabs, closeCdpTabs, closeAllCdpTabs,
+      highExcess, highExcessOrder, highExcessConsensus, highExcessOrderPlan, highExcessLoading, highExcessYearMonth, highExcessSource, highExcessType, highExcessList, highExcessTypeLabel, highExcessDailyFields, highExcessDaily, highExcessBuyFields, highExcessOrderRecords, highExcessOrderSummary, highExcessLedgerFields, highExcessLatestOrder, highExcessLedgerRows, highExcessExactPlans, highExcessLedgerHitSeq, highExcessLedgerHitByMonth, highExcessHitStrategy, highExcessHitSeq, highExcessHitByMonth, planDetailOpen, maxPlanRoi, curPlanDetail, togglePlanDetail, highExcessTypeStat, highExcessConsensusSummary, highExcessConsensusVoteStat, highExcessConsensusRecords, highExcessPickedFields, highExcessLatestFields, highExcessPickPeriod, highExcessVoteGroups, highExcessGe2Nums, highExcessAllNums, copyHighExcessVoteGroup, copyHighExcessGe2, copyHighExcessAll, highExcessBacktest, loadHighExcessBacktest, loadHighExcess,
+      predictSites, fetchLogs, fetchLogTotal, fetchLogPage, loadPredictSites, savePredictSite, fetchSite, fetchAllSites, loadFetchLogs, fetchingAll, fetchingSiteKey, cdpRunning, cdpStarting, cdpRepairing, checkCdpStatus, startCdp, repairCdp, cdpTabs, tabsLoading, tabsLoaded, tabsSummary, loadCdpTabs, closeCdpTabs, closeAllCdpTabs,
       showDetail, detail, showDelConfirm, delTarget, showAdd, addForm, showCycle, cycleForm, showHistory, histDetail, showDimTime, dimTime, showUser, userForm,
       dimLabels, pad, doLogin, doLogout, go, loadRecords, loadCycles, loadHistory, loadDimStats,
       sortDim, sortMark, rankStyle, rateColor, loadSignalTrack, rebuildSignalTrack,
