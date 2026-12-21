@@ -4960,6 +4960,79 @@ def jiuxiao_overview(user=Header(None, alias="authorization")):
     return _compute_jiuxiao_vote()
 
 
+def _jiuxiao_plans():
+    """下单方案推荐：Top1~5 肖 + ≥2~10 票，按「收益风险比（卡玛比率）」从高到低排序。
+    排序规则：① 正 ROI 且样本充足（≥80期）在前，按卡玛比率降序；② 正 ROI 但样本偏少次之；
+    ③ 负 ROI（长期负期望）排最后。每个方案附带投入/产出/风险全维度指标。"""
+    vote = _compute_jiuxiao_vote()
+    streaks = vote.get("streaks", {}) or {}
+
+    def entry(key, label, desc, s):
+        total_bet = s.get("total_bet", 0) or 0
+        total = s.get("total", 0) or 1
+        roi = s.get("roi", 0) or 0
+        max_dd = s.get("max_drawdown", 0) or 0
+        dd_rate = round(max_dd / total_bet * 100, 1) if total_bet else 0
+        calmar = round(roi / dd_rate, 2) if dd_rate > 0 else round(roi, 2)
+        miss = s.get("max_miss_streak", 0) or 0
+        # 风险等级：连亏≥10 或回撤率≥8% 判「高」；连亏≤6 且回撤率≤4% 判「低」；其余「中」
+        if miss >= 10 or dd_rate >= 8:
+            risk = "高"
+        elif miss <= 6 and dd_rate <= 4:
+            risk = "低"
+        else:
+            risk = "中"
+        return {
+            "key": key, "label": label, "desc": desc,
+            "total": total, "hit_rate": s.get("hit_rate", 0),
+            "profit": s.get("profit", 0), "roi": roi,
+            "avg_buy": round(total_bet / total, 1),
+            "total_bet": total_bet,
+            "max_hit_streak": s.get("max_hit_streak", 0),
+            "max_miss_streak": miss,
+            "cur_streak": s.get("cur_streak", 0),
+            "max_drawdown": max_dd, "drawdown_rate": dd_rate,
+            "calmar": calmar, "risk": risk,
+        }
+
+    plans = []
+    for key, label, desc in [
+        ("top1", "Top1 肖", "买得票最高 1 个生肖"),
+        ("top2", "Top2 肖", "买得票最高 2 个生肖"),
+        ("top3", "Top3 肖", "买得票最高 3 个生肖"),
+        ("top4", "Top4 肖", "买得票最高 4 个生肖"),
+        ("top5", "Top5 肖", "买得票最高 5 个生肖"),
+    ]:
+        s = streaks.get(key)
+        if s and s.get("total"):
+            plans.append(entry(key, label, desc, s))
+    for n in range(2, 11):
+        key = f"ge{n}"
+        s = streaks.get(key)
+        if s and s.get("total"):
+            plans.append(entry(key, f"≥{n}票", f"买得票 ≥{n} 的生肖", s))
+
+    def sort_key(p):
+        # 分组升序（0=正ROI+样本足最优），组内用负值实现降序（卡玛/ROI 越大越靠前）
+        if p["roi"] > 0:
+            if p["total"] >= 80:
+                return (0, -p["calmar"])
+            return (1, -p["calmar"] * 0.5)
+        return (2, -p["roi"])
+    plans.sort(key=sort_key)
+    for i, p in enumerate(plans, 1):
+        p["rank"] = i
+        p["recommended"] = p["roi"] > 0 and p["total"] >= 80
+    return {"total": len(plans), "plans": plans}
+
+
+@app.get("/api/jiuxiao/plans")
+def jiuxiao_plans(user=Header(None, alias="authorization")):
+    """九肖下单方案推荐（按收益风险比排序）。"""
+    require_user(user)
+    return _jiuxiao_plans()
+
+
 def _jiuxiao_ai_data(strategy="top1"):
     """收集九肖命中走势数据供 AI 分析：按策略（top1/top2/top3）统计每期命中 + 连中连亏 + 最近走势 + 生肖投票热度。"""
     vote = _compute_jiuxiao_vote()
