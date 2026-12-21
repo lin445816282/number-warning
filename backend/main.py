@@ -5044,6 +5044,51 @@ def jiuxiao_plans(user=Header(None, alias="authorization")):
     return _jiuxiao_plans()
 
 
+def _jiuxiao_combo():
+    """3:2:1 共识加码（每期买）：最新一期三层号码（核心/中层/基础）。
+    核心=Top3肖（3方案共识，权重3）；中层=Top4比Top3多出的肖（2方案，权重2）；
+    基础=≥7票比Top4多出的肖（1方案，权重1）。号码用 DEFAULT_ZODIAC 映射。"""
+    vote = _compute_jiuxiao_vote(start_date=JIUXIAO_TRACK_START)
+    records = vote.get("records") or []
+    if not records:
+        return {"ok": False, "error": "无投票数据"}
+    latest = records[-1]
+    top3 = [latest["top1"], latest["top2"], latest["top3"]]
+    top4 = top3 + [latest["top4"]]
+    ge7 = [z for z, v in latest["votes"].items() if v >= 7]
+    zodiac_map = DEFAULT_ZODIAC
+
+    def order(zodiacs):
+        return [z for z in ZODIAC_ORDER if z in set(zodiacs)]
+
+    def nums(zodiacs):
+        out = []
+        for z in zodiacs:
+            out += zodiac_map.get(z, [])
+        return sorted(out)
+
+    core = order(top3)
+    mid = order([z for z in top4 if z not in top3])
+    base = order([z for z in ge7 if z not in top4])
+    return {
+        "ok": True,
+        "date": latest["date"], "period": latest["period"],
+        "open_zodiac": latest.get("open_zodiac"),
+        "layers": [
+            {"name": "核心", "zodiacs": "".join(core), "nums": nums(core), "weight": 3},
+            {"name": "中层", "zodiacs": "".join(mid), "nums": nums(mid), "weight": 2},
+            {"name": "基础", "zodiacs": "".join(base), "nums": nums(base), "weight": 1},
+        ],
+    }
+
+
+@app.get("/api/jiuxiao/combo")
+def jiuxiao_combo(user=Header(None, alias="authorization")):
+    """3:2:1 共识加码下单：最新一期三层号码。"""
+    require_user(user)
+    return _jiuxiao_combo()
+
+
 def _jiuxiao_ai_data(strategy="top1"):
     """收集九肖命中走势数据供 AI 分析：按策略（top1/top2/top3）统计每期命中 + 连中连亏 + 最近走势 + 生肖投票热度。"""
     vote = _compute_jiuxiao_vote()

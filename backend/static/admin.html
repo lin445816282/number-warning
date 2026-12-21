@@ -3392,6 +3392,31 @@ table.data tr.warn td{background:var(--warnbg)}
             <div v-else style="font-size:12px;color:#b8b0a0">暂无方案数据</div>
           </div>
 
+          <!-- 3:2:1 共识加码 · 每期买（下单工具） -->
+          <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+              <span style="font-weight:700;font-size:13px">🎯 3:2:1 共识加码 · 每期买</span>
+              <span v-if="jiuxiaoCombo" style="font-size:12px;color:var(--ink2)">{{ jiuxiaoCombo.period }} · {{ jiuxiaoCombo.date }}</span>
+              <label style="font-size:12px;color:var(--ink2)">基础号金额
+                <input type="number" v-model.number="jiuxiaoComboBase" min="1" style="width:72px;padding:5px 8px;font-size:14px;border:1px solid var(--line);border-radius:6px;margin-left:6px"> 元
+              </label>
+              <span style="font-size:11px;color:#b8b0a0">核心=×3 · 中层=×2 · 基础=×1</span>
+              <button class="btn btn-sm" @click="loadJiuxiaoCombo()" style="padding:4px 10px;font-size:12px">🔄 刷新号码</button>
+            </div>
+            <div v-if="jiuxiaoCombo" style="font-family:Roboto Mono,monospace;font-size:13px;line-height:2;margin-bottom:10px">
+              <div v-for="L in jiuxiaoComboLayers" :key="L.name">
+                <span :style="L.weight===3?'color:#dc2626':L.weight===2?'color:#b45309':'color:#1e40af'">{{ L.numsText }}</span><b :style="L.weight===3?'color:#dc2626':L.weight===2?'color:#b45309':'color:#1e40af'">各{{ L.amount }}</b>
+                <span style="color:#b8b0a0;font-size:11px;margin-left:6px">{{ L.name }}{{ L.zodiacs }}</span>
+              </div>
+            </div>
+            <div v-else style="font-size:12px;color:#b8b0a0">加载中…</div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <button class="btn btn-sm" @click="copyJiuxiaoCombo()" style="padding:6px 14px;font-size:13px;background:var(--warn);color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600">📋 复制号码+金额</button>
+              <span style="font-size:14px;font-weight:800">合计：{{ jiuxiaoComboTotal }} 元</span>
+              <button class="btn btn-sm" @click="copyJiuxiaoComboTotal()" style="padding:4px 12px;font-size:12px;background:#fff;border:1px solid var(--line);border-radius:6px;cursor:pointer">复制合计</button>
+            </div>
+          </div>
+
           <!-- 每期 10 来源命中色块走势 -->
           <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
             <div style="font-weight:700;font-size:13px;margin-bottom:8px">🧩 每期 10 来源命中色块走势（最近 {{ jiuxiaoMatrix.length }} 期 · 新→旧）</div>
@@ -7044,6 +7069,8 @@ createApp({
     const jiuxiaoPlans = ref([]);
     const jiuxiaoPlansLoading = ref(false);
     const jiuxiaoPlansMeta = ref({});
+    const jiuxiaoCombo = ref(null);
+    const jiuxiaoComboBase = ref(10);
     const jiuxiaoLoading = ref(false);
     let _jiuxiaoLoadDepth = 0;
     function _jiuxiaoLoadBegin() { _jiuxiaoLoadDepth++; jiuxiaoLoading.value = true; }
@@ -7060,6 +7087,14 @@ createApp({
         _jiuxiaoLoadEnd();
       }
       loadJiuxiaoPlans();
+      loadJiuxiaoCombo();
+    }
+    async function loadJiuxiaoCombo() {
+      try {
+        jiuxiaoCombo.value = await api('GET', '/api/jiuxiao/combo');
+      } catch (e) {
+        jiuxiaoCombo.value = null;
+      }
     }
     async function loadJiuxiaoPlans() {
       jiuxiaoPlansLoading.value = true;
@@ -7086,6 +7121,37 @@ createApp({
     function jiuxiaoPlanTier(p) {
       if (p.roi <= 0) return 'neg';
       return p.recommended ? 'rec' : 'few';
+    }
+    const jiuxiaoComboBaseNum = computed(() => Number(jiuxiaoComboBase.value) || 0);
+    const jiuxiaoComboLayers = computed(() => {
+      const c = jiuxiaoCombo.value;
+      if (!c || !c.layers) return [];
+      const base = jiuxiaoComboBaseNum.value;
+      return c.layers.map(L => ({
+        name: L.name, zodiacs: L.zodiacs, weight: L.weight,
+        amount: base * L.weight,
+        numsText: L.nums.map(n => pad(n)).join('.'),
+      }));
+    });
+    const jiuxiaoComboTotal = computed(() => {
+      const c = jiuxiaoCombo.value;
+      if (!c || !c.layers) return 0;
+      const base = jiuxiaoComboBaseNum.value;
+      let total = 0;
+      for (const L of c.layers) total += L.nums.length * base * L.weight;
+      return total;
+    });
+    const jiuxiaoComboText = computed(() => {
+      const c = jiuxiaoCombo.value;
+      if (!c || !c.layers) return '';
+      const base = jiuxiaoComboBaseNum.value;
+      return c.layers.map(L => `${L.nums.map(n => pad(n)).join('.')}各${base * L.weight}`).join('\n');
+    });
+    function copyJiuxiaoCombo() {
+      copyText(jiuxiaoComboText.value, '3:2:1下单号码');
+    }
+    function copyJiuxiaoComboTotal() {
+      copyText(String(jiuxiaoComboTotal.value), '合计金额');
     }
     // 命中走势总览：并行加载 5 个 tab 的数据源（尾数/多组肖/四组汇/高超额/九肖）
     async function loadHitTrend() {
@@ -7914,7 +7980,7 @@ createApp({
       dash, recs, recPage, recTotal, recTotalPages, recPageSize, recFilter, selectedIds, allSelected,
       cycles, histories, dimStats, st, coreSummary, otherSummary, warnOffset, users, roles, menus_all, selRoleId, selRoleMenus,
       dimTab, dimDict, dimCur, curDim, loadDimDict, tagRankStyle, copyTagNumbers,
-      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, realOrder, realOrderFrom, realOrderTo, realOrderType, orderTypeLabel, loadRealOrder, setRealOrderRange, realOrderRegen, realOrderRegenLoading, realOrderDaily, realOrderRisk, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, tailHitStrategy, tailHitSeq, tailHitByMonth, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, zodiacHitStrategy, zodiacHitSeq, zodiacHitByMonth, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, soData, soLoading, soCards, loadSizeOddeven, soRecords, jiuxiaoSource, loadJiuxiao, loadJiuxiaoPlans, jiuxiaoPlans, jiuxiaoPlansLoading, jiuxiaoPlansMeta, jiuxiaoPlanBest, jiuxiaoPlanTier, loadHitTrend, jiuxiaoLoading, jiuxiaoQueryDate, jiuxiaoQueryRec, jiuxiaoQueryGroups, jiuxiaoSourceRecords, copyJiuxiaoGroup, copyJiuxiaoGroupNums, jiuxiaoTlKey, jiuxiaoTlView, jiuxiaoTlData, jiuxiaoTlConclusion, jiuxiaoAiStrategy, jiuxiaoAi, jiuxiaoAiLoading, jiuxiaoAiError, jiuxiaoColorSeq, jiuxiaoColorByMonth, jiuxiaoMatrix, hitTrendCompare, runJiuxiaoAi, random9, loadRandom9, random9Loading, random9Chase, random9ChaseRounds, random9Records, random9Latest, random9LatestGroups, random9VoteGroups, random9AiStrategy, random9Ai, random9AiLoading, random9AiError, random9ColorSeq, random9ColorByMonth, runRandom9Ai, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuHitStrategy, sizuHitSeq, sizuHitByMonth, sizuLatest, sizuRecordsReversed, sizuGapDist, sizuChase, sizuChaseIncr, sizuCompare, sizuChaseTab, sizuChaseView, sizuCmp, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
+      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, realOrder, realOrderFrom, realOrderTo, realOrderType, orderTypeLabel, loadRealOrder, setRealOrderRange, realOrderRegen, realOrderRegenLoading, realOrderDaily, realOrderRisk, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, tailHitStrategy, tailHitSeq, tailHitByMonth, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, zodiacHitStrategy, zodiacHitSeq, zodiacHitByMonth, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, soData, soLoading, soCards, loadSizeOddeven, soRecords, jiuxiaoSource, loadJiuxiao, loadJiuxiaoPlans, jiuxiaoPlans, jiuxiaoPlansLoading, jiuxiaoPlansMeta, jiuxiaoPlanBest, jiuxiaoPlanTier, jiuxiaoCombo, jiuxiaoComboBase, loadJiuxiaoCombo, jiuxiaoComboLayers, jiuxiaoComboTotal, jiuxiaoComboText, copyJiuxiaoCombo, copyJiuxiaoComboTotal, loadHitTrend, jiuxiaoLoading, jiuxiaoQueryDate, jiuxiaoQueryRec, jiuxiaoQueryGroups, jiuxiaoSourceRecords, copyJiuxiaoGroup, copyJiuxiaoGroupNums, jiuxiaoTlKey, jiuxiaoTlView, jiuxiaoTlData, jiuxiaoTlConclusion, jiuxiaoAiStrategy, jiuxiaoAi, jiuxiaoAiLoading, jiuxiaoAiError, jiuxiaoColorSeq, jiuxiaoColorByMonth, jiuxiaoMatrix, hitTrendCompare, runJiuxiaoAi, random9, loadRandom9, random9Loading, random9Chase, random9ChaseRounds, random9Records, random9Latest, random9LatestGroups, random9VoteGroups, random9AiStrategy, random9Ai, random9AiLoading, random9AiError, random9ColorSeq, random9ColorByMonth, runRandom9Ai, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuHitStrategy, sizuHitSeq, sizuHitByMonth, sizuLatest, sizuRecordsReversed, sizuGapDist, sizuChase, sizuChaseIncr, sizuCompare, sizuChaseTab, sizuChaseView, sizuCmp, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
       schemeList, schemeFilter, schemeFilters, schemeScanning, schemeScanMsg, schemeTotal, loadSchemeList, runSchemeScan, runSchemeForward, schemeStatusText, schemeStatusStyle, overfitText, overfitStyle,
       picksList, picksDate, schemeDetailOpen, schemeDetailName, schemeDetailList, schemeDetailLoading, loadSchemePicks, fmtPicks, recentSeqStr, copySchemePicks, copyAllPicks, toggleSchemeDetail,
       featuredList, filteredPicks, showOnlyPicks, schemeDetailSummary, copyFeatured, paperTrade, loadPaperTrade, consensus, loadConsensus, copyConsensus, rolling, loadRolling, showRolling, generalize, loadGeneralize, showGeneralize,
