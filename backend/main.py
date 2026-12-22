@@ -4747,6 +4747,11 @@ def _compute_jiuxiao_vote(start_date=None):
             "top3": ranked[2], "top3_votes": votes[ranked[2]],
             "top4": ranked[3], "top4_votes": votes[ranked[3]],
             "top5": ranked[4], "top5_votes": votes[ranked[4]],
+            "top6": ranked[5], "top6_votes": votes[ranked[5]],
+            "top7": ranked[6], "top7_votes": votes[ranked[6]],
+            "top8": ranked[7], "top8_votes": votes[ranked[7]],
+            "top9": ranked[8], "top9_votes": votes[ranked[8]],
+            "top10": ranked[9], "top10_votes": votes[ranked[9]],
         })
 
     def agg(top_n):
@@ -4850,6 +4855,8 @@ def _compute_jiuxiao_vote(start_date=None):
         "top4": analyze(lambda r: [r["top1"], r["top2"], r["top3"], r["top4"]]),
         "top5": analyze(lambda r: [r["top1"], r["top2"], r["top3"], r["top4"], r["top5"]]),
     }
+    for n in range(6, 11):
+        streaks[f"top{n}"] = analyze(lambda r, n=n: [r[f"top{i}"] for i in range(1, n + 1)])
     for n in range(2, maxv + 1):
         streaks[f"ge{n}"] = analyze(lambda r, n=n: [z for z, v in r["votes"].items() if v >= n])
 
@@ -5012,6 +5019,11 @@ def _jiuxiao_plans():
         ("top3", "Top3 肖", "买得票最高 3 个生肖"),
         ("top4", "Top4 肖", "买得票最高 4 个生肖"),
         ("top5", "Top5 肖", "买得票最高 5 个生肖"),
+        ("top6", "Top6 肖", "买得票最高 6 个生肖"),
+        ("top7", "Top7 肖", "买得票最高 7 个生肖"),
+        ("top8", "Top8 肖", "买得票最高 8 个生肖"),
+        ("top9", "Top9 肖", "买得票最高 9 个生肖"),
+        ("top10", "Top10 肖", "买得票最高 10 个生肖"),
     ]:
         s = streaks.get(key)
         if s and s.get("total"):
@@ -5087,6 +5099,185 @@ def jiuxiao_combo(user=Header(None, alias="authorization")):
     """3:2:1 共识加码下单：最新一期三层号码。"""
     require_user(user)
     return _jiuxiao_combo()
+
+
+def _jiuxiao_combo_track(base=10):
+    """3:2:1 共识加码 · 每期买 历史跟踪：逐期三层号码+金额+命中+盈亏。
+    核心=Top3肖(权重3)；中层=Top4比Top3多出肖(权重2)；基础=≥7票比Top4多出肖(权重1)。
+    盈亏口径（真实下单）：命中=STRATEGY_ODDS×命中号金额−总投入，未中=−总投入。"""
+    vote = _compute_jiuxiao_vote(start_date=JIUXIAO_TRACK_START)
+    records = vote.get("records") or []
+    zodiac_map = DEFAULT_ZODIAC
+
+    def order(zodiacs):
+        return [z for z in ZODIAC_ORDER if z in set(zodiacs)]
+
+    def nums(zodiacs):
+        out = []
+        for z in zodiacs:
+            out += zodiac_map.get(z, [])
+        return sorted(out)
+
+    out_records = []
+    for r in records:
+        top3 = [r["top1"], r["top2"], r["top3"]]
+        top4 = top3 + [r["top4"]]
+        ge7 = [z for z, v in r["votes"].items() if v >= 7]
+        core = order(top3)
+        mid = order([z for z in top4 if z not in top3])
+        base_z = order([z for z in ge7 if z not in top4])
+        core_nums = nums(core)
+        mid_nums = nums(mid)
+        base_nums = nums(base_z)
+        layers = [
+            {"name": "核心", "zodiacs": "".join(core), "nums": core_nums, "weight": 3, "amount": base * 3},
+            {"name": "中层", "zodiacs": "".join(mid), "nums": mid_nums, "weight": 2, "amount": base * 2},
+            {"name": "基础", "zodiacs": "".join(base_z), "nums": base_nums, "weight": 1, "amount": base * 1},
+        ]
+        total_cost = sum(len(L["nums"]) * L["amount"] for L in layers)
+        open_num = r.get("open_num")
+        pending = r.get("pending")
+        hit_layer = None
+        profit = None
+        if not pending and open_num is not None:
+            if open_num in core_nums:
+                hit_layer = "核心"
+            elif open_num in mid_nums:
+                hit_layer = "中层"
+            elif open_num in base_nums:
+                hit_layer = "基础"
+            if hit_layer:
+                hit_amt = next(L["amount"] for L in layers if L["name"] == hit_layer)
+                profit = round(hit_amt * STRATEGY_ODDS - total_cost, 2)
+            else:
+                profit = round(-total_cost, 2)
+        out_records.append({
+            "date": r["date"], "period": r["period"],
+            "open_num": open_num, "open_zodiac": r.get("open_zodiac"),
+            "pending": pending, "hit_layer": hit_layer, "profit": profit,
+            "layers": layers, "total_cost": total_cost,
+        })
+
+    settled = [x for x in out_records if not x["pending"]]
+    total_cost = sum(x["total_cost"] for x in settled)
+    total_profit = sum((x["profit"] or 0) for x in settled)
+    hits = sum(1 for x in settled if x["hit_layer"])
+    core_hits = sum(1 for x in settled if x["hit_layer"] == "核心")
+    mid_hits = sum(1 for x in settled if x["hit_layer"] == "中层")
+    base_hits = sum(1 for x in settled if x["hit_layer"] == "基础")
+    return {
+        "ok": True,
+        "start_date": JIUXIAO_TRACK_START,
+        "base": base,
+        "odds": STRATEGY_ODDS,
+        "records": out_records,
+        "summary": {
+            "total_periods": len(settled),
+            "pending_periods": sum(1 for x in out_records if x["pending"]),
+            "hits": hits,
+            "hit_rate": round(hits / len(settled) * 100, 1) if settled else 0,
+            "core_hits": core_hits, "mid_hits": mid_hits, "base_hits": base_hits,
+            "total_cost": round(total_cost, 2),
+            "total_profit": round(total_profit, 2),
+            "roi": round(total_profit / total_cost * 100, 2) if total_cost else 0,
+        },
+    }
+
+
+@app.get("/api/jiuxiao/combo/track")
+def jiuxiao_combo_track(base: int = 10, user=Header(None, alias="authorization")):
+    """3:2:1 共识加码 · 每期买 历史跟踪列表。"""
+    require_user(user)
+    try:
+        base = int(base) if base and int(base) > 0 else 10
+    except Exception:
+        base = 10
+    return _jiuxiao_combo_track(base=base)
+
+
+def _ensure_my_pnl_table(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS my_pnl_record (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      record_date TEXT UNIQUE NOT NULL,
+      pnl REAL DEFAULT 0,
+      note TEXT DEFAULT '',
+      create_time TEXT,
+      update_time TEXT
+    )""")
+
+
+@app.get("/api/mypnl/list")
+def mypnl_list(limit: int = 90, user=Header(None, alias="authorization")):
+    """我的盈亏记录：按日期倒序列出 + 汇总（专门记录个人实际盈亏）。"""
+    require_user(user)
+    try:
+        limit = int(limit) if limit and int(limit) > 0 else 90
+    except Exception:
+        limit = 90
+    db = get_db()
+    _ensure_my_pnl_table(db)
+    rows = db.execute("SELECT * FROM my_pnl_record ORDER BY record_date DESC LIMIT ?", (limit,)).fetchall()
+    db.close()
+    records = [dict(r) for r in rows]
+    total_pnl = round(sum((r["pnl"] or 0) for r in records), 2)
+    n = len(records)
+    win_days = sum(1 for r in records if (r["pnl"] or 0) > 0)
+    lose_days = sum(1 for r in records if (r["pnl"] or 0) < 0)
+    flat_days = n - win_days - lose_days
+    return {
+        "ok": True,
+        "records": records,
+        "summary": {
+            "days": n,
+            "total_pnl": total_pnl,
+            "win_days": win_days,
+            "lose_days": lose_days,
+            "flat_days": flat_days,
+            "avg_pnl": round(total_pnl / n, 2) if n else 0,
+        },
+    }
+
+
+@app.post("/api/mypnl/save")
+def mypnl_save(body: dict, user=Header(None, alias="authorization")):
+    """保存/更新某日盈亏（同日再次保存=覆盖）。"""
+    require_user(user)
+    date_str = (body.get("date") or "").strip()
+    if not date_str:
+        raise HTTPException(400, "日期不能为空")
+    try:
+        pnl = float(body.get("pnl", 0))
+    except Exception:
+        raise HTTPException(400, "盈亏金额无效")
+    note = (body.get("note") or "").strip()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    db = get_db()
+    _ensure_my_pnl_table(db)
+    exists = db.execute("SELECT id FROM my_pnl_record WHERE record_date=?", (date_str,)).fetchone()
+    if exists:
+        db.execute("UPDATE my_pnl_record SET pnl=?, note=?, update_time=? WHERE record_date=?",
+                   (pnl, note, now, date_str))
+    else:
+        db.execute("INSERT INTO my_pnl_record (record_date, pnl, note, create_time, update_time) VALUES (?,?,?,?,?)",
+                   (date_str, pnl, note, now, now))
+    db.commit()
+    db.close()
+    return {"ok": True}
+
+
+@app.post("/api/mypnl/delete")
+def mypnl_delete(body: dict, user=Header(None, alias="authorization")):
+    """删除某日盈亏记录。"""
+    require_user(user)
+    date_str = (body.get("date") or "").strip()
+    if not date_str:
+        raise HTTPException(400, "日期不能为空")
+    db = get_db()
+    _ensure_my_pnl_table(db)
+    db.execute("DELETE FROM my_pnl_record WHERE record_date=?", (date_str,))
+    db.commit()
+    db.close()
+    return {"ok": True}
 
 
 def _jiuxiao_ai_data(strategy="top1"):

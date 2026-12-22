@@ -3417,6 +3417,118 @@ table.data tr.warn td{background:var(--warnbg)}
             </div>
           </div>
 
+          <!-- 3:2:1 每期买 · 历史跟踪记录 -->
+          <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+              <span style="font-weight:700;font-size:13px">📒 3:2:1 每期买 · 跟踪记录</span>
+              <span v-if="jiuxiaoComboTrack" style="font-size:12px;color:var(--ink2)">自 {{ jiuxiaoComboTrack.start_date }} 起 · 赔率 {{ jiuxiaoComboTrack.odds }} · 按基础 10 元</span>
+              <button class="btn btn-sm" @click="loadJiuxiaoComboTrack()" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
+            </div>
+            <div v-if="jiuxiaoComboTrack && jiuxiaoComboTrack.summary" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">已开 <b>{{ jiuxiaoComboTrack.summary.total_periods }}</b> 期</span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">命中 <b style="color:#1e40af;font-size:14px">{{ jiuxiaoComboTrack.summary.hits }}</b>（核心{{ jiuxiaoComboTrack.summary.core_hits }}·中层{{ jiuxiaoComboTrack.summary.mid_hits }}·基础{{ jiuxiaoComboTrack.summary.base_hits }}）</span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">命中率 <b style="color:#1e40af;font-size:14px">{{ jiuxiaoComboTrack.summary.hit_rate }}%</b></span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">总投入 <b>{{ jiuxiaoComboTrack.summary.total_cost }}</b></span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">总盈亏 <b :style="jiuxiaoComboTrack.summary.total_profit>=0?'color:#1e40af;font-size:14px':'color:#dc2626;font-size:14px'">{{ jiuxiaoComboTrack.summary.total_profit>=0?'+':'' }}{{ jiuxiaoComboTrack.summary.total_profit }}</b></span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">ROI <b :style="jiuxiaoComboTrack.summary.roi>=0?'color:#1e40af;font-size:14px':'color:#dc2626;font-size:14px'">{{ jiuxiaoComboTrack.summary.roi>=0?'+':'' }}{{ jiuxiaoComboTrack.summary.roi }}%</b></span>
+            </div>
+            <div v-if="jiuxiaoComboTrackRows.length" class="table-scroll" style="max-height:520px">
+              <table style="border-collapse:collapse;font-size:11px;width:100%">
+                <thead>
+                  <tr style="background:#f6f3ec">
+                    <th style="position:sticky;left:0;background:#f6f3ec;text-align:left;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">期 / 日期</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">核心 · 各{{ (jiuxiaoComboTrackRows[0] && jiuxiaoComboTrackRows[0].core.amount) || 30 }}</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">中层 · 各{{ (jiuxiaoComboTrackRows[0] && jiuxiaoComboTrackRows[0].mid.amount) || 20 }}</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">基础 · 各{{ (jiuxiaoComboTrackRows[0] && jiuxiaoComboTrackRows[0].base.amount) || 10 }}</th>
+                    <th style="text-align:center;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">开奖</th>
+                    <th style="text-align:center;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">结果</th>
+                    <th style="text-align:right;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">盈亏</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in jiuxiaoComboTrackRows" :key="r.date" :style="r.pending?'opacity:.55':''">
+                    <td style="position:sticky;left:0;background:#fbfaf6;padding:4px 8px;border-bottom:1px solid #f0ede6;font-family:Roboto Mono,monospace;white-space:nowrap">{{ r.period }} <span style="color:var(--ink2)">{{ r.date.slice(5) }}</span></td>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:230px">
+                      <div style="color:#dc2626;font-weight:700">{{ r.core.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.core.numsText }}</div>
+                    </td>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:170px">
+                      <div style="color:#b45309;font-weight:700">{{ r.mid.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.mid.numsText }}</div>
+                    </td>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:260px">
+                      <div style="color:#1e40af;font-weight:700">{{ r.base.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.base.numsText }}</div>
+                    </td>
+                    <td style="text-align:center;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap" :style="r.pending?'color:#b45309':'color:var(--ink)'">{{ r.pending ? '待开' : (r.open_num ? pad(r.open_num) + ' · ' + r.open_zodiac : '—') }}</td>
+                    <td style="text-align:center;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap">
+                      <span v-if="r.pending" style="background:#fbbf24;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">待</span>
+                      <span v-else-if="r.hit_layer" style="background:#16a34a;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">中·{{ r.hit_layer }}</span>
+                      <span v-else style="background:#dc2626;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">空</span>
+                    </td>
+                    <td style="text-align:right;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap;font-family:Roboto Mono,monospace" :style="r.pending?'color:#9ca3af':(r.profit>=0?'color:#16a34a;font-weight:700':'color:#dc2626;font-weight:700')">{{ r.pending ? '—' : (r.profit>=0?'+':'') + r.profit }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div v-else-if="!jiuxiaoComboTrack" style="font-size:12px;color:#b8b0a0">加载中…</div>
+            <div style="font-size:11px;color:var(--ink2);margin-top:6px">盈亏口径：命中 = 赔率 {{ (jiuxiaoComboTrack && jiuxiaoComboTrack.odds) || 47 }} × 命中号金额 − 总投入；未中 = −总投入。核心=Top3肖 · 中层=Top4多出肖 · 基础=≥7票多出肖。</div>
+          </div>
+
+          <!-- 我的盈亏记录（日期统计，专门记录个人实际盈亏） -->
+          <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+              <span style="font-weight:700;font-size:13px">💰 我的盈亏记录（按日期）</span>
+              <button class="btn btn-sm" @click="loadMyPnl()" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
+            </div>
+            <div v-if="myPnlTodayResult" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;background:#fff;border:1px solid #e5dfd0;border-radius:8px;padding:8px 12px">
+              <span style="font-size:12px;color:var(--ink2)">今日开奖 {{ myPnlTodayResult.period }}</span>
+              <span style="font-size:30px;font-weight:800;color:#1e40af;line-height:1">{{ pad(myPnlTodayResult.open_num) }}</span>
+              <span style="font-size:14px;font-weight:700">{{ myPnlTodayResult.open_zodiac }}</span>
+              <span v-if="myPnlTodayResult.prev_open_num" style="font-size:12px;color:#b8b0a0">上期 {{ pad(myPnlTodayResult.prev_open_num) }} {{ myPnlTodayResult.prev_open_zodiac }}</span>
+              <span :style="myPnlTodayResult.hit_layer ? 'color:#16a34a' : 'color:#dc2626'" style="font-size:15px;font-weight:800">{{ myPnlTodayResult.hit_layer ? ('命中' + myPnlTodayResult.hit_layer) : '未中' }} · {{ myPnlTodayResult.profit >= 0 ? '+' : '' }}{{ myPnlTodayResult.profit }}</span>
+              <button class="btn btn-sm" @click="fillTodayPnl()" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600">📥 填入今日盈亏</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <label style="font-size:12px;color:var(--ink2)">日期
+                <input type="date" v-model="myPnlDate" style="padding:5px 8px;font-size:13px;border:1px solid var(--line);border-radius:6px;margin-left:4px">
+              </label>
+              <label style="font-size:12px;color:var(--ink2)">盈亏
+                <input type="number" v-model="myPnlVal" step="0.01" placeholder="正=赚 负=亏" style="width:110px;padding:5px 8px;font-size:13px;border:1px solid var(--line);border-radius:6px;margin-left:4px"> 元
+              </label>
+              <label style="font-size:12px;color:var(--ink2)">备注
+                <input type="text" v-model="myPnlNote" placeholder="选填" style="width:140px;padding:5px 8px;font-size:13px;border:1px solid var(--line);border-radius:6px;margin-left:4px">
+              </label>
+              <button class="btn btn-sm" @click="saveMyPnl()" :disabled="myPnlSaving" style="padding:5px 14px;font-size:13px;background:var(--warn);color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600">{{ myPnlSaving ? '保存中…' : '💾 保存' }}</button>
+            </div>
+            <div v-if="myPnl && myPnl.summary" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">已记 <b>{{ myPnl.summary.days }}</b> 天（赚{{ myPnl.summary.win_days }}·亏{{ myPnl.summary.lose_days }}·平{{ myPnl.summary.flat_days }}）</span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">总盈亏 <b :style="myPnl.summary.total_pnl>=0?'color:#1e40af;font-size:14px':'color:#dc2626;font-size:14px'">{{ myPnl.summary.total_pnl>=0?'+':'' }}{{ myPnl.summary.total_pnl }}</b></span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">日均 <b :style="myPnl.summary.avg_pnl>=0?'color:#16a34a':'color:#dc2626'">{{ myPnl.summary.avg_pnl>=0?'+':'' }}{{ myPnl.summary.avg_pnl }}</b></span>
+            </div>
+            <div v-if="myPnl && myPnl.records && myPnl.records.length" class="table-scroll" style="max-height:360px">
+              <table style="border-collapse:collapse;font-size:12px;width:100%">
+                <thead>
+                  <tr style="background:#f6f3ec">
+                    <th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--line)">日期</th>
+                    <th style="text-align:right;padding:5px 8px;border-bottom:1px solid var(--line)">盈亏</th>
+                    <th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--line)">备注</th>
+                    <th style="text-align:center;padding:5px 8px;border-bottom:1px solid var(--line)">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in myPnl.records" :key="r.record_date">
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;font-family:Roboto Mono,monospace;white-space:nowrap">{{ r.record_date }}</td>
+                    <td style="text-align:right;padding:4px 8px;border-bottom:1px solid #f0ede6;font-family:Roboto Mono,monospace;white-space:nowrap" :style="r.pnl>=0?'color:#16a34a;font-weight:700':'color:#dc2626;font-weight:700'">{{ r.pnl>=0?'+':'' }}{{ r.pnl }}</td>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;color:var(--ink2)">{{ r.note || '' }}</td>
+                    <td style="text-align:center;padding:4px 8px;border-bottom:1px solid #f0ede6"><button class="btn btn-sm" @click="deleteMyPnl(r.record_date)" style="padding:2px 8px;font-size:11px;color:#dc2626">删</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div v-else style="font-size:12px;color:#b8b0a0">暂无记录，选日期填金额点保存。</div>
+          </div>
+
           <!-- 每期 10 来源命中色块走势 -->
           <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
             <div style="font-weight:700;font-size:13px;margin-bottom:8px">🧩 每期 10 来源命中色块走势（最近 {{ jiuxiaoMatrix.length }} 期 · 新→旧）</div>
@@ -7070,7 +7182,13 @@ createApp({
     const jiuxiaoPlansLoading = ref(false);
     const jiuxiaoPlansMeta = ref({});
     const jiuxiaoCombo = ref(null);
+    const jiuxiaoComboTrack = ref(null);
     const jiuxiaoComboBase = ref(10);
+    const myPnl = ref(null);
+    const myPnlDate = ref('');
+    const myPnlVal = ref('');
+    const myPnlNote = ref('');
+    const myPnlSaving = ref(false);
     const jiuxiaoLoading = ref(false);
     let _jiuxiaoLoadDepth = 0;
     function _jiuxiaoLoadBegin() { _jiuxiaoLoadDepth++; jiuxiaoLoading.value = true; }
@@ -7088,12 +7206,102 @@ createApp({
       }
       loadJiuxiaoPlans();
       loadJiuxiaoCombo();
+      loadJiuxiaoComboTrack();
+      if (!myPnlDate.value) myPnlDate.value = myPnlToday();
+      loadMyPnl();
     }
     async function loadJiuxiaoCombo() {
       try {
         jiuxiaoCombo.value = await api('GET', '/api/jiuxiao/combo');
       } catch (e) {
         jiuxiaoCombo.value = null;
+      }
+    }
+    async function loadJiuxiaoComboTrack() {
+      try {
+        jiuxiaoComboTrack.value = await api('GET', '/api/jiuxiao/combo/track?base=10');
+      } catch (e) {
+        jiuxiaoComboTrack.value = null;
+      }
+    }
+    const jiuxiaoComboTrackRows = computed(() => {
+      const t = jiuxiaoComboTrack.value;
+      if (!t || !t.records) return [];
+      const fmt = (L) => {
+        L = L || {};
+        return {
+          name: L.name || '—', zodiacs: L.zodiacs || '—',
+          numsText: (L.nums || []).map(n => pad(n)).join('.') || '—',
+          amount: L.amount || 0, weight: L.weight || 0,
+        };
+      };
+      return [...t.records].reverse().map(r => ({
+        date: r.date, period: r.period,
+        open_num: r.open_num, open_zodiac: r.open_zodiac,
+        pending: r.pending, hit_layer: r.hit_layer, profit: r.profit, total_cost: r.total_cost,
+        core: fmt((r.layers || []).find(L => L.name === '核心')),
+        mid: fmt((r.layers || []).find(L => L.name === '中层')),
+        base: fmt((r.layers || []).find(L => L.name === '基础')),
+      }));
+    });
+    function myPnlToday() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    async function loadMyPnl() {
+      try {
+        const r = await api('GET', '/api/mypnl/list?limit=365');
+        myPnl.value = r;
+      } catch (e) {
+        myPnl.value = null;
+      }
+    }
+    const myPnlTodayResult = computed(() => {
+      const t = jiuxiaoComboTrack.value;
+      if (!t || !t.records) return null;
+      const target = myPnlDate.value || myPnlToday();
+      const rev = [...t.records].reverse();
+      const rec = rev.find(r => r.date === target);
+      if (!rec || rec.pending) return null;
+      const settled = rev.filter(r => !r.pending);
+      const prev = settled.find(r => r.date < target);
+      return {
+        date: rec.date, period: rec.period,
+        open_num: rec.open_num, open_zodiac: rec.open_zodiac,
+        hit_layer: rec.hit_layer, profit: rec.profit, total_cost: rec.total_cost,
+        prev_open_num: prev ? prev.open_num : null, prev_open_zodiac: prev ? prev.open_zodiac : null,
+      };
+    });
+    function fillTodayPnl() {
+      const r = myPnlTodayResult.value;
+      if (!r) return;
+      myPnlDate.value = r.date;
+      myPnlVal.value = String(r.profit);
+      myPnlNote.value = r.hit_layer ? ('3:2:1命中' + r.hit_layer) : '3:2:1未中';
+      toast('已填入 ' + r.date + ' 盈亏 ' + (r.profit >= 0 ? '+' : '') + r.profit + '，点「保存」即可记录');
+    }
+    async function saveMyPnl() {
+      if (!myPnlDate.value) { toast('请先选择日期'); return; }
+      const v = Number(myPnlVal.value);
+      if (myPnlVal.value === '' || isNaN(v)) { toast('请填写盈亏金额（正=赚，负=亏）'); return; }
+      myPnlSaving.value = true;
+      try {
+        await api('POST', '/api/mypnl/save', { date: myPnlDate.value, pnl: v, note: myPnlNote.value });
+        toast('已保存 ' + myPnlDate.value);
+        await loadMyPnl();
+      } catch (e) {
+        toast('保存失败');
+      } finally {
+        myPnlSaving.value = false;
+      }
+    }
+    async function deleteMyPnl(dateStr) {
+      if (!confirm('删除 ' + dateStr + ' 的盈亏记录？')) return;
+      try {
+        await api('POST', '/api/mypnl/delete', { date: dateStr });
+        await loadMyPnl();
+      } catch (e) {
+        toast('删除失败');
       }
     }
     async function loadJiuxiaoPlans() {
@@ -7980,7 +8188,7 @@ createApp({
       dash, recs, recPage, recTotal, recTotalPages, recPageSize, recFilter, selectedIds, allSelected,
       cycles, histories, dimStats, st, coreSummary, otherSummary, warnOffset, users, roles, menus_all, selRoleId, selRoleMenus,
       dimTab, dimDict, dimCur, curDim, loadDimDict, tagRankStyle, copyTagNumbers,
-      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, realOrder, realOrderFrom, realOrderTo, realOrderType, orderTypeLabel, loadRealOrder, setRealOrderRange, realOrderRegen, realOrderRegenLoading, realOrderDaily, realOrderRisk, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, tailHitStrategy, tailHitSeq, tailHitByMonth, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, zodiacHitStrategy, zodiacHitSeq, zodiacHitByMonth, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, soData, soLoading, soCards, loadSizeOddeven, soRecords, jiuxiaoSource, loadJiuxiao, loadJiuxiaoPlans, jiuxiaoPlans, jiuxiaoPlansLoading, jiuxiaoPlansMeta, jiuxiaoPlanBest, jiuxiaoPlanTier, jiuxiaoCombo, jiuxiaoComboBase, loadJiuxiaoCombo, jiuxiaoComboLayers, jiuxiaoComboTotal, jiuxiaoComboText, copyJiuxiaoCombo, copyJiuxiaoComboTotal, loadHitTrend, jiuxiaoLoading, jiuxiaoQueryDate, jiuxiaoQueryRec, jiuxiaoQueryGroups, jiuxiaoSourceRecords, copyJiuxiaoGroup, copyJiuxiaoGroupNums, jiuxiaoTlKey, jiuxiaoTlView, jiuxiaoTlData, jiuxiaoTlConclusion, jiuxiaoAiStrategy, jiuxiaoAi, jiuxiaoAiLoading, jiuxiaoAiError, jiuxiaoColorSeq, jiuxiaoColorByMonth, jiuxiaoMatrix, hitTrendCompare, runJiuxiaoAi, random9, loadRandom9, random9Loading, random9Chase, random9ChaseRounds, random9Records, random9Latest, random9LatestGroups, random9VoteGroups, random9AiStrategy, random9Ai, random9AiLoading, random9AiError, random9ColorSeq, random9ColorByMonth, runRandom9Ai, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuHitStrategy, sizuHitSeq, sizuHitByMonth, sizuLatest, sizuRecordsReversed, sizuGapDist, sizuChase, sizuChaseIncr, sizuCompare, sizuChaseTab, sizuChaseView, sizuCmp, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
+      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, realOrder, realOrderFrom, realOrderTo, realOrderType, orderTypeLabel, loadRealOrder, setRealOrderRange, realOrderRegen, realOrderRegenLoading, realOrderDaily, realOrderRisk, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, tailHitStrategy, tailHitSeq, tailHitByMonth, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, zodiacHitStrategy, zodiacHitSeq, zodiacHitByMonth, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, soData, soLoading, soCards, loadSizeOddeven, soRecords, jiuxiaoSource, loadJiuxiao, loadJiuxiaoPlans, jiuxiaoPlans, jiuxiaoPlansLoading, jiuxiaoPlansMeta, jiuxiaoPlanBest, jiuxiaoPlanTier, jiuxiaoCombo, jiuxiaoComboBase, loadJiuxiaoCombo, jiuxiaoComboLayers, jiuxiaoComboTotal, jiuxiaoComboText, copyJiuxiaoCombo, copyJiuxiaoComboTotal, jiuxiaoComboTrack, loadJiuxiaoComboTrack, jiuxiaoComboTrackRows, myPnl, myPnlDate, myPnlVal, myPnlNote, myPnlSaving, loadMyPnl, saveMyPnl, deleteMyPnl, myPnlToday, myPnlTodayResult, fillTodayPnl, loadHitTrend, jiuxiaoLoading, jiuxiaoQueryDate, jiuxiaoQueryRec, jiuxiaoQueryGroups, jiuxiaoSourceRecords, copyJiuxiaoGroup, copyJiuxiaoGroupNums, jiuxiaoTlKey, jiuxiaoTlView, jiuxiaoTlData, jiuxiaoTlConclusion, jiuxiaoAiStrategy, jiuxiaoAi, jiuxiaoAiLoading, jiuxiaoAiError, jiuxiaoColorSeq, jiuxiaoColorByMonth, jiuxiaoMatrix, hitTrendCompare, runJiuxiaoAi, random9, loadRandom9, random9Loading, random9Chase, random9ChaseRounds, random9Records, random9Latest, random9LatestGroups, random9VoteGroups, random9AiStrategy, random9Ai, random9AiLoading, random9AiError, random9ColorSeq, random9ColorByMonth, runRandom9Ai, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuHitStrategy, sizuHitSeq, sizuHitByMonth, sizuLatest, sizuRecordsReversed, sizuGapDist, sizuChase, sizuChaseIncr, sizuCompare, sizuChaseTab, sizuChaseView, sizuCmp, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
       schemeList, schemeFilter, schemeFilters, schemeScanning, schemeScanMsg, schemeTotal, loadSchemeList, runSchemeScan, runSchemeForward, schemeStatusText, schemeStatusStyle, overfitText, overfitStyle,
       picksList, picksDate, schemeDetailOpen, schemeDetailName, schemeDetailList, schemeDetailLoading, loadSchemePicks, fmtPicks, recentSeqStr, copySchemePicks, copyAllPicks, toggleSchemeDetail,
       featuredList, filteredPicks, showOnlyPicks, schemeDetailSummary, copyFeatured, paperTrade, loadPaperTrade, consensus, loadConsensus, copyConsensus, rolling, loadRolling, showRolling, generalize, loadGeneralize, showGeneralize,
