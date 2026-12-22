@@ -3884,6 +3884,69 @@ table.data tr.warn td{background:var(--warnbg)}
               </tbody>
             </table>
           </div>
+
+          <!-- 4:3:2:1 下单记录（top1~top4 四层） -->
+          <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+              <span style="font-weight:700;font-size:13px">🎲 4:3:2:1 下单记录（Top1~Top4肖）</span>
+              <span v-if="random9ComboTrack" style="font-size:12px;color:var(--ink2)">自 {{ random9ComboTrack.start_date }} 起 · 赔率 {{ random9ComboTrack.odds }} · 按基础 10 元</span>
+              <button class="btn btn-sm" @click="loadRandom9ComboTrack()" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
+            </div>
+            <div v-if="random9ComboTrack && random9ComboTrack.summary" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">已开 <b>{{ random9ComboTrack.summary.total_periods }}</b> 期</span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">命中 <b style="color:#1e40af;font-size:14px">{{ random9ComboTrack.summary.hits }}</b>（Top1{{ random9ComboTrack.summary.top1_hits }}·Top2{{ random9ComboTrack.summary.top2_hits }}·Top3{{ random9ComboTrack.summary.top3_hits }}·Top4{{ random9ComboTrack.summary.top4_hits }}）</span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">命中率 <b style="color:#1e40af;font-size:14px">{{ random9ComboTrack.summary.hit_rate }}%</b></span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">总投入 <b>{{ random9ComboTrack.summary.total_cost }}</b></span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">总盈亏 <b :style="random9ComboTrack.summary.total_profit>=0?'color:#1e40af;font-size:14px':'color:#dc2626;font-size:14px'">{{ random9ComboTrack.summary.total_profit>=0?'+':'' }}{{ random9ComboTrack.summary.total_profit }}</b></span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">ROI <b :style="random9ComboTrack.summary.roi>=0?'color:#1e40af;font-size:14px':'color:#dc2626;font-size:14px'">{{ random9ComboTrack.summary.roi>=0?'+':'' }}{{ random9ComboTrack.summary.roi }}%</b></span>
+            </div>
+            <div v-if="random9ComboTrackRows.length" class="table-scroll" style="max-height:520px">
+              <table style="border-collapse:collapse;font-size:11px;width:100%">
+                <thead>
+                  <tr style="background:#f6f3ec">
+                    <th style="position:sticky;left:0;background:#f6f3ec;text-align:left;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">日期</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">Top1 · 各{{ (random9ComboTrackRows[0] && random9ComboTrackRows[0].top1.amount) || 40 }}</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">Top2 · 各{{ (random9ComboTrackRows[0] && random9ComboTrackRows[0].top2.amount) || 30 }}</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">Top3 · 各{{ (random9ComboTrackRows[0] && random9ComboTrackRows[0].top3.amount) || 20 }}</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">Top4 · 各{{ (random9ComboTrackRows[0] && random9ComboTrackRows[0].top4.amount) || 10 }}</th>
+                    <th style="text-align:center;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">开奖</th>
+                    <th style="text-align:center;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">结果</th>
+                    <th style="text-align:right;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">盈亏</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in random9ComboTrackRows" :key="r.date" :style="r.pending?'opacity:.55':''">
+                    <td style="position:sticky;left:0;background:#fbfaf6;padding:4px 8px;border-bottom:1px solid #f0ede6;font-family:Roboto Mono,monospace;white-space:nowrap">{{ r.date.slice(5) }}</td>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:160px">
+                      <div style="color:#dc2626;font-weight:700">{{ r.top1.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.top1.numsText }}</div>
+                    </td>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:160px">
+                      <div style="color:#b45309;font-weight:700">{{ r.top2.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.top2.numsText }}</div>
+                    </td>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:160px">
+                      <div style="color:#1e40af;font-weight:700">{{ r.top3.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.top3.numsText }}</div>
+                    </td>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:160px">
+                      <div style="color:#6b7280;font-weight:700">{{ r.top4.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.top4.numsText }}</div>
+                    </td>
+                    <td style="text-align:center;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap" :style="r.pending?'color:#b45309':'color:var(--ink)'">{{ r.pending ? '待开' : (r.open_num ? pad(r.open_num) + ' · ' + r.open_zodiac : '—') }}</td>
+                    <td style="text-align:center;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap">
+                      <span v-if="r.pending" style="background:#fbbf24;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">待</span>
+                      <span v-else-if="r.hit_layer" style="background:#16a34a;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">中·{{ r.hit_layer }}</span>
+                      <span v-else style="background:#dc2626;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">空</span>
+                    </td>
+                    <td style="text-align:right;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap;font-family:Roboto Mono,monospace" :style="r.pending?'color:#9ca3af':(r.profit>=0?'color:#16a34a;font-weight:700':'color:#dc2626;font-weight:700')">{{ r.pending ? '—' : (r.profit>=0?'+':'') + r.profit }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div v-else-if="!random9ComboTrack" style="font-size:12px;color:#b8b0a0">加载中…</div>
+            <div style="font-size:11px;color:var(--ink2);margin-top:6px">盈亏口径：命中 = 赔率 {{ (random9ComboTrack && random9ComboTrack.odds) || 47 }} × 命中号金额 − 总投入；未中 = −总投入。Top1肖=得票第1(×4) · Top2肖=得票第2(×3) · Top3肖=得票第3(×2) · Top4肖=得票第4(×1)。</div>
+          </div>
         </div>
         <div class="modal-mask" v-if="random9Loading" style="z-index:200">
           <div class="modal" style="max-width:240px;text-align:center;padding:32px 24px">
@@ -7522,10 +7585,35 @@ createApp({
         random9Chase.value = await api('GET', '/api/random9/chase');
       } catch (e) {
         random9Chase.value = { total_rounds: 0, hits: 0, misses: 0, hit_rate: 0, max_hit_streak: 0, max_miss_streak: 0, total_profit: 0, rounds: [], monthly: [] };
-      } finally {
-        random9Loading.value = false;
+      }
+      await loadRandom9ComboTrack();
+      random9Loading.value = false;
+    }
+    const random9ComboTrack = ref(null);
+    async function loadRandom9ComboTrack() {
+      try {
+        random9ComboTrack.value = await api('GET', '/api/random9/combo/track?base=10');
+      } catch (e) {
+        random9ComboTrack.value = null;
       }
     }
+    const random9ComboTrackRows = computed(() => {
+      const t = random9ComboTrack.value;
+      if (!t || !t.records) return [];
+      const fmt = (L) => {
+        L = L || {};
+        return { name: L.name || '—', zodiacs: L.zodiacs || '—', numsText: (L.nums || []).map(n => pad(n)).join('.') || '—', amount: L.amount || 0, weight: L.weight || 0 };
+      };
+      return [...t.records].reverse().map(r => ({
+        date: r.date,
+        open_num: r.open_num, open_zodiac: r.open_zodiac,
+        pending: r.pending, hit_layer: r.hit_layer, profit: r.profit, total_cost: r.total_cost,
+        top1: fmt((r.layers || []).find(L => L.name === 'Top1肖')),
+        top2: fmt((r.layers || []).find(L => L.name === 'Top2肖')),
+        top3: fmt((r.layers || []).find(L => L.name === 'Top3肖')),
+        top4: fmt((r.layers || []).find(L => L.name === 'Top4肖')),
+      }));
+    });
     const random9Chase = ref({ total_rounds: 0, hits: 0, misses: 0, hit_rate: 0, max_hit_streak: 0, max_miss_streak: 0, total_profit: 0, rounds: [], monthly: [] });
     const random9ChaseRounds = computed(() => [...(random9Chase.value.rounds || [])].reverse());
     const random9Records = computed(() => [...(random9.value.records || [])].reverse());
@@ -8194,7 +8282,7 @@ createApp({
       dash, recs, recPage, recTotal, recTotalPages, recPageSize, recFilter, selectedIds, allSelected,
       cycles, histories, dimStats, st, coreSummary, otherSummary, warnOffset, users, roles, menus_all, selRoleId, selRoleMenus,
       dimTab, dimDict, dimCur, curDim, loadDimDict, tagRankStyle, copyTagNumbers,
-      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, realOrder, realOrderFrom, realOrderTo, realOrderType, orderTypeLabel, loadRealOrder, setRealOrderRange, realOrderRegen, realOrderRegenLoading, realOrderDaily, realOrderRisk, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, tailHitStrategy, tailHitSeq, tailHitByMonth, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, zodiacHitStrategy, zodiacHitSeq, zodiacHitByMonth, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, soData, soLoading, soCards, loadSizeOddeven, soRecords, jiuxiaoSource, loadJiuxiao, loadJiuxiaoPlans, jiuxiaoPlans, jiuxiaoPlansLoading, jiuxiaoPlansMeta, jiuxiaoPlanBest, jiuxiaoPlanTier, jiuxiaoCombo, jiuxiaoComboBase, loadJiuxiaoCombo, jiuxiaoComboLayers, jiuxiaoComboTotal, jiuxiaoComboText, copyJiuxiaoCombo, copyJiuxiaoComboTotal, jiuxiaoComboTrack, loadJiuxiaoComboTrack, jiuxiaoComboTrackRows, myPnl, myPnlDate, myPnlVal, myPnlNote, myPnlSaving, loadMyPnl, saveMyPnl, deleteMyPnl, myPnlToday, myPnlTodayResult, fillTodayPnl, loadHitTrend, jiuxiaoLoading, jiuxiaoQueryDate, jiuxiaoQueryRec, jiuxiaoQueryGroups, jiuxiaoSourceRecords, copyJiuxiaoGroup, copyJiuxiaoGroupNums, jiuxiaoTlKey, jiuxiaoTlView, jiuxiaoTlData, jiuxiaoTlConclusion, jiuxiaoAiStrategy, jiuxiaoAi, jiuxiaoAiLoading, jiuxiaoAiError, jiuxiaoColorSeq, jiuxiaoColorByMonth, jiuxiaoMatrix, hitTrendCompare, runJiuxiaoAi, random9, loadRandom9, random9Loading, random9Chase, random9ChaseRounds, random9Records, random9Latest, random9LatestGroups, random9VoteGroups, random9AiStrategy, random9Ai, random9AiLoading, random9AiError, random9ColorSeq, random9ColorByMonth, runRandom9Ai, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuHitStrategy, sizuHitSeq, sizuHitByMonth, sizuLatest, sizuRecordsReversed, sizuGapDist, sizuChase, sizuChaseIncr, sizuCompare, sizuChaseTab, sizuChaseView, sizuCmp, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
+      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, realOrder, realOrderFrom, realOrderTo, realOrderType, orderTypeLabel, loadRealOrder, setRealOrderRange, realOrderRegen, realOrderRegenLoading, realOrderDaily, realOrderRisk, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, tailHitStrategy, tailHitSeq, tailHitByMonth, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, zodiacHitStrategy, zodiacHitSeq, zodiacHitByMonth, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, soData, soLoading, soCards, loadSizeOddeven, soRecords, jiuxiaoSource, loadJiuxiao, loadJiuxiaoPlans, jiuxiaoPlans, jiuxiaoPlansLoading, jiuxiaoPlansMeta, jiuxiaoPlanBest, jiuxiaoPlanTier, jiuxiaoCombo, jiuxiaoComboBase, loadJiuxiaoCombo, jiuxiaoComboLayers, jiuxiaoComboTotal, jiuxiaoComboText, copyJiuxiaoCombo, copyJiuxiaoComboTotal, jiuxiaoComboTrack, loadJiuxiaoComboTrack, jiuxiaoComboTrackRows, myPnl, myPnlDate, myPnlVal, myPnlNote, myPnlSaving, loadMyPnl, saveMyPnl, deleteMyPnl, myPnlToday, myPnlTodayResult, fillTodayPnl, loadHitTrend, jiuxiaoLoading, jiuxiaoQueryDate, jiuxiaoQueryRec, jiuxiaoQueryGroups, jiuxiaoSourceRecords, copyJiuxiaoGroup, copyJiuxiaoGroupNums, jiuxiaoTlKey, jiuxiaoTlView, jiuxiaoTlData, jiuxiaoTlConclusion, jiuxiaoAiStrategy, jiuxiaoAi, jiuxiaoAiLoading, jiuxiaoAiError, jiuxiaoColorSeq, jiuxiaoColorByMonth, jiuxiaoMatrix, hitTrendCompare, runJiuxiaoAi, random9, loadRandom9, random9Loading, random9Chase, random9ChaseRounds, random9ComboTrack, loadRandom9ComboTrack, random9ComboTrackRows, random9Records, random9Latest, random9LatestGroups, random9VoteGroups, random9AiStrategy, random9Ai, random9AiLoading, random9AiError, random9ColorSeq, random9ColorByMonth, runRandom9Ai, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuHitStrategy, sizuHitSeq, sizuHitByMonth, sizuLatest, sizuRecordsReversed, sizuGapDist, sizuChase, sizuChaseIncr, sizuCompare, sizuChaseTab, sizuChaseView, sizuCmp, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
       schemeList, schemeFilter, schemeFilters, schemeScanning, schemeScanMsg, schemeTotal, loadSchemeList, runSchemeScan, runSchemeForward, schemeStatusText, schemeStatusStyle, overfitText, overfitStyle,
       picksList, picksDate, schemeDetailOpen, schemeDetailName, schemeDetailList, schemeDetailLoading, loadSchemePicks, fmtPicks, recentSeqStr, copySchemePicks, copyAllPicks, toggleSchemeDetail,
       featuredList, filteredPicks, showOnlyPicks, schemeDetailSummary, copyFeatured, paperTrade, loadPaperTrade, consensus, loadConsensus, copyConsensus, rolling, loadRolling, showRolling, generalize, loadGeneralize, showGeneralize,

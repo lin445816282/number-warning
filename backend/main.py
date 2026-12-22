@@ -5444,6 +5444,7 @@ def _compute_random9_vote():
             "top3_votes": votes[ranked[2]], "top4_votes": votes[ranked[3]],
             "top4_votes_list": [votes[ranked[0]], votes[ranked[1]], votes[ranked[2]], votes[ranked[3]]],
             "top4_list": top, "top4_num_count": len(top_nums), "hit": hit,
+            "zmap": zmap,
         })
 
     def agg(top_n):
@@ -5711,6 +5712,85 @@ def random9_chase(user=Header(None, alias="authorization")):
     """随机9肖·追空买入策略（连空2期买3次，中停/3空停，按月+按中统计）。"""
     require_user(user)
     return _compute_random9_chase()
+
+
+def _random9_combo_track(base=10):
+    """随机9肖 · 4:3:2:1 下单记录：top1~top4 肖做四层（权重4/3/2/1），逐期跟踪命中/盈亏。
+    Top1肖=得票第1(权重4)；Top2肖(权重3)；Top3肖(权重2)；Top4肖(权重1)。
+    盈亏口径（真实下单）：命中=STRATEGY_ODDS×命中号金额−总投入，未中=−总投入。"""
+    vote = _compute_random9_vote()
+    records = vote.get("records") or []
+
+    def nums(zodiacs, zmap):
+        out = []
+        for z in zodiacs:
+            out += zmap.get(z, [])
+        return sorted(out)
+
+    out_records = []
+    for r in records:
+        zmap = r.get("zmap") or DEFAULT_ZODIAC
+        layers = []
+        for i, w in ((1, 4), (2, 3), (3, 2), (4, 1)):
+            z = r[f"top{i}"]
+            layers.append({"name": f"Top{i}肖", "zodiacs": z, "nums": nums([z], zmap), "weight": w, "amount": base * w})
+        total_cost = sum(len(L["nums"]) * L["amount"] for L in layers)
+        open_num = r.get("open_num")
+        pending = r.get("pending")
+        hit_layer = None
+        profit = None
+        if not pending and open_num is not None:
+            for L in layers:
+                if open_num in L["nums"]:
+                    hit_layer = L["name"]
+                    break
+            if hit_layer:
+                hit_amt = next(L["amount"] for L in layers if L["name"] == hit_layer)
+                profit = round(hit_amt * STRATEGY_ODDS - total_cost, 2)
+            else:
+                profit = round(-total_cost, 2)
+        out_records.append({
+            "date": r["date"], "open_num": open_num, "open_zodiac": r.get("open_zodiac"),
+            "pending": pending, "hit_layer": hit_layer, "profit": profit,
+            "layers": layers, "total_cost": total_cost,
+        })
+
+    settled = [x for x in out_records if not x["pending"]]
+    total_cost = sum(x["total_cost"] for x in settled)
+    total_profit = sum((x["profit"] or 0) for x in settled)
+    hits = sum(1 for x in settled if x["hit_layer"])
+    top1_hits = sum(1 for x in settled if x["hit_layer"] == "Top1肖")
+    top2_hits = sum(1 for x in settled if x["hit_layer"] == "Top2肖")
+    top3_hits = sum(1 for x in settled if x["hit_layer"] == "Top3肖")
+    top4_hits = sum(1 for x in settled if x["hit_layer"] == "Top4肖")
+    return {
+        "ok": True,
+        "start_date": RANDOM9_START,
+        "base": base,
+        "odds": STRATEGY_ODDS,
+        "records": out_records,
+        "summary": {
+            "total_periods": len(settled),
+            "pending_periods": sum(1 for x in out_records if x["pending"]),
+            "hits": hits,
+            "hit_rate": round(hits / len(settled) * 100, 1) if settled else 0,
+            "top1_hits": top1_hits, "top2_hits": top2_hits, "top3_hits": top3_hits, "top4_hits": top4_hits,
+            "total_cost": round(total_cost, 2),
+            "total_profit": round(total_profit, 2),
+            "roi": round(total_profit / total_cost * 100, 2) if total_cost else 0,
+        },
+    }
+
+
+@app.get("/api/random9/combo/track")
+def random9_combo_track(base: int = 10, user=Header(None, alias="authorization")):
+    """随机9肖 · 4:3:2:1 下单记录（top1~top4 四层，逐期跟踪）。"""
+    require_user(user)
+    try:
+        base = int(base) if base and int(base) > 0 else 10
+    except Exception:
+        base = 10
+    return _random9_combo_track(base=base)
 
 
 # ── 四组汇（好运八一~八四 4 来源 → 号码投票 → 全方案扫描 → 按盈利降序）──
