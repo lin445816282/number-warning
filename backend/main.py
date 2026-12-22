@@ -5375,12 +5375,14 @@ RANDOM9_START = "2026-01-01"
 RANDOM9_GROUPS = 10    # 每天随机组数
 RANDOM9_PICK = 9       # 每组随机选 9 肖
 RANDOM9_TOP = 4        # 取前 4 肖判断中/空
+RANDOM9_2_SALT = 1000003  # 随机9肖2 的种子扰动（与随机9肖的 17 不同，产生另一套组1~组10）
 
 
-def _random9_groups(date_str):
-    """按日期确定性生成 RANDOM9_GROUPS 组随机 9 肖（同一天永远一致，可复现）。"""
+def _random9_groups(date_str, salt=0):
+    """按日期确定性生成 RANDOM9_GROUPS 组随机 9 肖（同一天永远一致，可复现）。
+    salt 用于派生「随机9肖2」等对照序列：不同 salt 产生完全不同的组1~组10。"""
     seed = int(date_str.replace("-", ""))          # '2026-01-01' → 20260101
-    rnd = random.Random(seed * 7919 + 17)          # 质数扰动，避免与 random8 种子模式撞
+    rnd = random.Random(seed * 7919 + 17 + salt)   # 质数扰动，避免与 random8 种子模式撞
     zl = list(ZODIAC_ORDER)
     groups = []
     for _ in range(RANDOM9_GROUPS):
@@ -5389,8 +5391,9 @@ def _random9_groups(date_str):
     return groups
 
 
-def _compute_random9_vote():
-    """随机9肖投票：每天 10 组随机 9 肖 → 生肖投票 → 取前 4 肖（并列按鼠>猪序）→ 对比开奖生肖判中/空。"""
+def _compute_random9_vote(salt=0):
+    """随机9肖投票：每天 10 组随机 9 肖 → 生肖投票 → 取前 4 肖（并列按鼠>猪序）→ 对比开奖生肖判中/空。
+    salt 区分「随机9肖」与「随机9肖2」两套组序列。"""
     db = get_db()
     cycle_maps = _load_cycle_maps(db)
     opens = {}
@@ -5418,7 +5421,7 @@ def _compute_random9_vote():
         dates.append(today)
     records = []
     for d in dates:
-        groups = _random9_groups(d)
+        groups = _random9_groups(d, salt)
         votes = {z: 0 for z in ZODIAC_ORDER}
         for g in groups:
             for z in g:
@@ -5501,9 +5504,9 @@ def random9_overview(user=Header(None, alias="authorization")):
     return _compute_random9_vote()
 
 
-def _random9_ai_data(strategy="top4"):
+def _random9_ai_data(strategy="top4", salt=0):
     """收集随机9肖命中走势数据供 AI 分析：每期命中 + 连中连空 + 最近走势 + 生肖投票热度。"""
-    vote = _compute_random9_vote()
+    vote = _compute_random9_vote(salt)
     records = [r for r in vote["records"] if not r.get("pending")]
     top_n = {"top1": 1, "top2": 2, "top3": 3, "top4": 4}.get(strategy, 4)
 
@@ -5543,13 +5546,13 @@ def _random9_ai_data(strategy="top4"):
     }
 
 
-def _random9_ai_analysis(strategy="top4"):
+def _random9_ai_analysis(strategy="top4", salt=0):
     """调用 DeepSeek 分析随机9肖命中色卡走势（按钮触发）。"""
     import json as _json
     key = _load_deepseek_key()
     if not key:
         return {"ok": False, "error": "未配置 DeepSeek API Key"}
-    data = _random9_ai_data(strategy)
+    data = _random9_ai_data(strategy, salt)
     if not data["n"]:
         return {"ok": False, "error": "无已开奖数据，无法演算"}
 
@@ -5603,10 +5606,10 @@ def random9_ai(strategy: str = "top4", user=Header(None, alias="authorization"))
 
 
 # ── 随机9肖·追空买入（连续空2期触发买3次，中即停/3空停，3空停后需先中再空2才重触发）──
-def _compute_random9_chase():
+def _compute_random9_chase(salt=0):
     """追空买入策略：连空2期 → 买3次；中即停、3次全空停；3空停后须先「中」再连空2次才重触发。
     按月（触发月）+ 按中统计。盈亏口径：每期买前4肖号码、每号1元，命中赚47−N、未中亏N。"""
-    vote = _compute_random9_vote()
+    vote = _compute_random9_vote(salt)
     records = vote["records"]
 
     rounds = []
@@ -5714,11 +5717,11 @@ def random9_chase(user=Header(None, alias="authorization")):
     return _compute_random9_chase()
 
 
-def _random9_combo_track(base=10):
+def _random9_combo_track(base=10, salt=0):
     """随机9肖 · 4:3:2:1 下单记录：top1~top4 肖做四层（权重4/3/2/1），逐期跟踪命中/盈亏。
     Top1肖=得票第1(权重4)；Top2肖(权重3)；Top3肖(权重2)；Top4肖(权重1)。
     盈亏口径（真实下单）：命中=STRATEGY_ODDS×命中号金额−总投入，未中=−总投入。"""
-    vote = _compute_random9_vote()
+    vote = _compute_random9_vote(salt)
     records = vote.get("records") or []
 
     def nums(zodiacs, zmap):
@@ -5791,6 +5794,42 @@ def random9_combo_track(base: int = 10, user=Header(None, alias="authorization")
     except Exception:
         base = 10
     return _random9_combo_track(base=base)
+
+
+# ── 随机9肖2（另一套组1~组10：salt 扰动不同，功能与随机9肖完全一致）──
+@app.get("/api/random9-2/overview")
+def random9_2_overview(user=Header(None, alias="authorization")):
+    """随机9肖2 投票总览（另一套组序列，与随机9肖组1~组10不同）。"""
+    require_user(user)
+    return _compute_random9_vote(salt=RANDOM9_2_SALT)
+
+
+@app.get("/api/random9-2/chase")
+def random9_2_chase(user=Header(None, alias="authorization")):
+    """随机9肖2 · 追空买入策略（另一套组序列）。"""
+    require_user(user)
+    return _compute_random9_chase(salt=RANDOM9_2_SALT)
+
+
+@app.get("/api/random9-2/aiAnalysis")
+def random9_2_ai(strategy: str = "top4", user=Header(None, alias="authorization")):
+    """随机9肖2 命中色卡走势 AI 演算（按钮触发）。"""
+    require_user(user)
+    try:
+        return _random9_ai_analysis(strategy, salt=RANDOM9_2_SALT)
+    except Exception as e:
+        return {"ok": False, "error": f"AI 演算失败：{e}"}
+
+
+@app.get("/api/random9-2/combo/track")
+def random9_2_combo_track(base: int = 10, user=Header(None, alias="authorization")):
+    """随机9肖2 · 4:3:2:1 下单记录（top1~top4 四层，逐期跟踪）。"""
+    require_user(user)
+    try:
+        base = int(base) if base and int(base) > 0 else 10
+    except Exception:
+        base = 10
+    return _random9_combo_track(base=base, salt=RANDOM9_2_SALT)
 
 
 # ── 四组汇（好运八一~八四 4 来源 → 号码投票 → 全方案扫描 → 按盈利降序）──
