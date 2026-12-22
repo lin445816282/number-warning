@@ -3392,20 +3392,20 @@ table.data tr.warn td{background:var(--warnbg)}
             <div v-else style="font-size:12px;color:#b8b0a0">暂无方案数据</div>
           </div>
 
-          <!-- 3:2:1 共识加码 · 每期买（下单工具） -->
+          <!-- 4:3:2:1 共识加码 · 每期买（下单工具） -->
           <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-              <span style="font-weight:700;font-size:13px">🎯 3:2:1 共识加码 · 每期买</span>
+              <span style="font-weight:700;font-size:13px">🎯 4:3:2:1 共识加码 · 每期买</span>
               <span v-if="jiuxiaoCombo" style="font-size:12px;color:var(--ink2)">{{ jiuxiaoCombo.period }} · {{ jiuxiaoCombo.date }}</span>
               <label style="font-size:12px;color:var(--ink2)">基础号金额
                 <input type="number" v-model.number="jiuxiaoComboBase" min="1" style="width:72px;padding:5px 8px;font-size:14px;border:1px solid var(--line);border-radius:6px;margin-left:6px"> 元
               </label>
-              <span style="font-size:11px;color:#b8b0a0">核心=×3 · 中层=×2 · 基础=×1</span>
+              <span style="font-size:11px;color:#b8b0a0">Top1=×4 · Top2=×3 · Top3=×2 · Top4=×1</span>
               <button class="btn btn-sm" @click="loadJiuxiaoCombo()" style="padding:4px 10px;font-size:12px">🔄 刷新号码</button>
             </div>
             <div v-if="jiuxiaoCombo" style="font-family:Roboto Mono,monospace;font-size:13px;line-height:2;margin-bottom:10px">
               <div v-for="L in jiuxiaoComboLayers" :key="L.name">
-                <span :style="L.weight===3?'color:#dc2626':L.weight===2?'color:#b45309':'color:#1e40af'">{{ L.numsText }}</span><b :style="L.weight===3?'color:#dc2626':L.weight===2?'color:#b45309':'color:#1e40af'">各{{ L.amount }}</b>
+                <span :style="L.weight===4?'color:#dc2626':L.weight===3?'color:#b45309':L.weight===2?'color:#1e40af':'color:#6b7280'">{{ L.numsText }}</span><b :style="L.weight===4?'color:#dc2626':L.weight===3?'color:#b45309':L.weight===2?'color:#1e40af':'color:#6b7280'">各{{ L.amount }}</b>
                 <span style="color:#b8b0a0;font-size:11px;margin-left:6px">{{ L.name }}{{ L.zodiacs }}</span>
               </div>
             </div>
@@ -3417,16 +3417,16 @@ table.data tr.warn td{background:var(--warnbg)}
             </div>
           </div>
 
-          <!-- 3:2:1 每期买 · 历史跟踪记录 -->
+          <!-- 4:3:2:1 每期买 · 历史跟踪记录 -->
           <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-              <span style="font-weight:700;font-size:13px">📒 3:2:1 每期买 · 跟踪记录</span>
+              <span style="font-weight:700;font-size:13px">📒 4:3:2:1 每期买 · 跟踪记录</span>
               <span v-if="jiuxiaoComboTrack" style="font-size:12px;color:var(--ink2)">自 {{ jiuxiaoComboTrack.start_date }} 起 · 赔率 {{ jiuxiaoComboTrack.odds }} · 按基础 10 元</span>
               <button class="btn btn-sm" @click="loadJiuxiaoComboTrack()" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
             </div>
             <div v-if="jiuxiaoComboTrack && jiuxiaoComboTrack.summary" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
               <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">已开 <b>{{ jiuxiaoComboTrack.summary.total_periods }}</b> 期</span>
-              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">命中 <b style="color:#1e40af;font-size:14px">{{ jiuxiaoComboTrack.summary.hits }}</b>（核心{{ jiuxiaoComboTrack.summary.core_hits }}·中层{{ jiuxiaoComboTrack.summary.mid_hits }}·基础{{ jiuxiaoComboTrack.summary.base_hits }}）</span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">命中 <b style="color:#1e40af;font-size:14px">{{ jiuxiaoComboTrack.summary.hits }}</b>（Top1{{ jiuxiaoComboTrack.summary.top1_hits }}·Top2{{ jiuxiaoComboTrack.summary.top2_hits }}·Top3{{ jiuxiaoComboTrack.summary.top3_hits }}·Top4{{ jiuxiaoComboTrack.summary.top4_hits }}）</span>
               <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">命中率 <b style="color:#1e40af;font-size:14px">{{ jiuxiaoComboTrack.summary.hit_rate }}%</b></span>
               <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">总投入 <b>{{ jiuxiaoComboTrack.summary.total_cost }}</b></span>
               <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">总盈亏 <b :style="jiuxiaoComboTrack.summary.total_profit>=0?'color:#1e40af;font-size:14px':'color:#dc2626;font-size:14px'">{{ jiuxiaoComboTrack.summary.total_profit>=0?'+':'' }}{{ jiuxiaoComboTrack.summary.total_profit }}</b></span>
@@ -3437,9 +3437,10 @@ table.data tr.warn td{background:var(--warnbg)}
                 <thead>
                   <tr style="background:#f6f3ec">
                     <th style="position:sticky;left:0;background:#f6f3ec;text-align:left;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">期 / 日期</th>
-                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">核心 · 各{{ (jiuxiaoComboTrackRows[0] && jiuxiaoComboTrackRows[0].core.amount) || 30 }}</th>
-                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">中层 · 各{{ (jiuxiaoComboTrackRows[0] && jiuxiaoComboTrackRows[0].mid.amount) || 20 }}</th>
-                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">基础 · 各{{ (jiuxiaoComboTrackRows[0] && jiuxiaoComboTrackRows[0].base.amount) || 10 }}</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">Top1 · 各{{ (jiuxiaoComboTrackRows[0] && jiuxiaoComboTrackRows[0].top1.amount) || 40 }}</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">Top2 · 各{{ (jiuxiaoComboTrackRows[0] && jiuxiaoComboTrackRows[0].top2.amount) || 30 }}</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">Top3 · 各{{ (jiuxiaoComboTrackRows[0] && jiuxiaoComboTrackRows[0].top3.amount) || 20 }}</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">Top4 · 各{{ (jiuxiaoComboTrackRows[0] && jiuxiaoComboTrackRows[0].top4.amount) || 10 }}</th>
                     <th style="text-align:center;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">开奖</th>
                     <th style="text-align:center;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">结果</th>
                     <th style="text-align:right;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">盈亏</th>
@@ -3448,17 +3449,21 @@ table.data tr.warn td{background:var(--warnbg)}
                 <tbody>
                   <tr v-for="r in jiuxiaoComboTrackRows" :key="r.date" :style="r.pending?'opacity:.55':''">
                     <td style="position:sticky;left:0;background:#fbfaf6;padding:4px 8px;border-bottom:1px solid #f0ede6;font-family:Roboto Mono,monospace;white-space:nowrap">{{ r.period }} <span style="color:var(--ink2)">{{ r.date.slice(5) }}</span></td>
-                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:230px">
-                      <div style="color:#dc2626;font-weight:700">{{ r.core.zodiacs }}</div>
-                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.core.numsText }}</div>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:160px">
+                      <div style="color:#dc2626;font-weight:700">{{ r.top1.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.top1.numsText }}</div>
                     </td>
-                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:170px">
-                      <div style="color:#b45309;font-weight:700">{{ r.mid.zodiacs }}</div>
-                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.mid.numsText }}</div>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:160px">
+                      <div style="color:#b45309;font-weight:700">{{ r.top2.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.top2.numsText }}</div>
                     </td>
-                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:260px">
-                      <div style="color:#1e40af;font-weight:700">{{ r.base.zodiacs }}</div>
-                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.base.numsText }}</div>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:160px">
+                      <div style="color:#1e40af;font-weight:700">{{ r.top3.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.top3.numsText }}</div>
+                    </td>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:160px">
+                      <div style="color:#6b7280;font-weight:700">{{ r.top4.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.top4.numsText }}</div>
                     </td>
                     <td style="text-align:center;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap" :style="r.pending?'color:#b45309':'color:var(--ink)'">{{ r.pending ? '待开' : (r.open_num ? pad(r.open_num) + ' · ' + r.open_zodiac : '—') }}</td>
                     <td style="text-align:center;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap">
@@ -3472,7 +3477,7 @@ table.data tr.warn td{background:var(--warnbg)}
               </table>
             </div>
             <div v-else-if="!jiuxiaoComboTrack" style="font-size:12px;color:#b8b0a0">加载中…</div>
-            <div style="font-size:11px;color:var(--ink2);margin-top:6px">盈亏口径：命中 = 赔率 {{ (jiuxiaoComboTrack && jiuxiaoComboTrack.odds) || 47 }} × 命中号金额 − 总投入；未中 = −总投入。核心=Top3肖 · 中层=Top4多出肖 · 基础=≥7票多出肖。</div>
+            <div style="font-size:11px;color:var(--ink2);margin-top:6px">盈亏口径：命中 = 赔率 {{ (jiuxiaoComboTrack && jiuxiaoComboTrack.odds) || 47 }} × 命中号金额 − 总投入；未中 = −总投入。Top1肖=得票第1(×4) · Top2肖=得票第2(×3) · Top3肖=得票第3(×2) · Top4肖=得票第4(×1)。</div>
           </div>
 
           <!-- 我的盈亏记录（日期统计，专门记录个人实际盈亏） -->
@@ -7239,9 +7244,10 @@ createApp({
         date: r.date, period: r.period,
         open_num: r.open_num, open_zodiac: r.open_zodiac,
         pending: r.pending, hit_layer: r.hit_layer, profit: r.profit, total_cost: r.total_cost,
-        core: fmt((r.layers || []).find(L => L.name === '核心')),
-        mid: fmt((r.layers || []).find(L => L.name === '中层')),
-        base: fmt((r.layers || []).find(L => L.name === '基础')),
+        top1: fmt((r.layers || []).find(L => L.name === 'Top1肖')),
+        top2: fmt((r.layers || []).find(L => L.name === 'Top2肖')),
+        top3: fmt((r.layers || []).find(L => L.name === 'Top3肖')),
+        top4: fmt((r.layers || []).find(L => L.name === 'Top4肖')),
       }));
     });
     function myPnlToday() {
@@ -7277,7 +7283,7 @@ createApp({
       if (!r) return;
       myPnlDate.value = r.date;
       myPnlVal.value = String(r.profit);
-      myPnlNote.value = r.hit_layer ? ('3:2:1命中' + r.hit_layer) : '3:2:1未中';
+      myPnlNote.value = r.hit_layer ? ('4:3:2:1命中' + r.hit_layer) : '4:3:2:1未中';
       toast('已填入 ' + r.date + ' 盈亏 ' + (r.profit >= 0 ? '+' : '') + r.profit + '，点「保存」即可记录');
     }
     async function saveMyPnl() {
@@ -7356,7 +7362,7 @@ createApp({
       return c.layers.map(L => `${L.nums.map(n => pad(n)).join('.')}各${base * L.weight}`).join('\n');
     });
     function copyJiuxiaoCombo() {
-      copyText(jiuxiaoComboText.value, '3:2:1下单号码');
+      copyText(jiuxiaoComboText.value, '4:3:2:1下单号码');
     }
     function copyJiuxiaoComboTotal() {
       copyText(String(jiuxiaoComboTotal.value), '合计金额');

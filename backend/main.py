@@ -5057,21 +5057,15 @@ def jiuxiao_plans(user=Header(None, alias="authorization")):
 
 
 def _jiuxiao_combo():
-    """3:2:1 共识加码（每期买）：最新一期三层号码（核心/中层/基础）。
-    核心=Top3肖（3方案共识，权重3）；中层=Top4比Top3多出的肖（2方案，权重2）；
-    基础=≥7票比Top4多出的肖（1方案，权重1）。号码用 DEFAULT_ZODIAC 映射。"""
+    """4:3:2:1 共识加码（每期买）：最新一期四层号码（Top1~Top4肖）。
+    Top1肖=得票第1（权重4）；Top2肖=得票第2（权重3）；Top3肖=得票第3（权重2）；Top4肖=得票第4（权重1）。
+    号码用 DEFAULT_ZODIAC 映射。"""
     vote = _compute_jiuxiao_vote(start_date=JIUXIAO_TRACK_START)
     records = vote.get("records") or []
     if not records:
         return {"ok": False, "error": "无投票数据"}
     latest = records[-1]
-    top3 = [latest["top1"], latest["top2"], latest["top3"]]
-    top4 = top3 + [latest["top4"]]
-    ge7 = [z for z, v in latest["votes"].items() if v >= 7]
     zodiac_map = DEFAULT_ZODIAC
-
-    def order(zodiacs):
-        return [z for z in ZODIAC_ORDER if z in set(zodiacs)]
 
     def nums(zodiacs):
         out = []
@@ -5079,38 +5073,32 @@ def _jiuxiao_combo():
             out += zodiac_map.get(z, [])
         return sorted(out)
 
-    core = order(top3)
-    mid = order([z for z in top4 if z not in top3])
-    base = order([z for z in ge7 if z not in top4])
+    layers = []
+    for i, w in ((1, 4), (2, 3), (3, 2), (4, 1)):
+        z = latest[f"top{i}"]
+        layers.append({"name": f"Top{i}肖", "zodiacs": z, "nums": nums([z]), "weight": w})
     return {
         "ok": True,
         "date": latest["date"], "period": latest["period"],
         "open_zodiac": latest.get("open_zodiac"),
-        "layers": [
-            {"name": "核心", "zodiacs": "".join(core), "nums": nums(core), "weight": 3},
-            {"name": "中层", "zodiacs": "".join(mid), "nums": nums(mid), "weight": 2},
-            {"name": "基础", "zodiacs": "".join(base), "nums": nums(base), "weight": 1},
-        ],
+        "layers": layers,
     }
 
 
 @app.get("/api/jiuxiao/combo")
 def jiuxiao_combo(user=Header(None, alias="authorization")):
-    """3:2:1 共识加码下单：最新一期三层号码。"""
+    """4:3:2:1 共识加码下单：最新一期四层号码。"""
     require_user(user)
     return _jiuxiao_combo()
 
 
 def _jiuxiao_combo_track(base=10):
-    """3:2:1 共识加码 · 每期买 历史跟踪：逐期三层号码+金额+命中+盈亏。
-    核心=Top3肖(权重3)；中层=Top4比Top3多出肖(权重2)；基础=≥7票比Top4多出肖(权重1)。
+    """4:3:2:1 共识加码 · 每期买 历史跟踪：逐期四层号码+金额+命中+盈亏。
+    Top1肖(权重4)；Top2肖(权重3)；Top3肖(权重2)；Top4肖(权重1)。
     盈亏口径（真实下单）：命中=STRATEGY_ODDS×命中号金额−总投入，未中=−总投入。"""
     vote = _compute_jiuxiao_vote(start_date=JIUXIAO_TRACK_START)
     records = vote.get("records") or []
     zodiac_map = DEFAULT_ZODIAC
-
-    def order(zodiacs):
-        return [z for z in ZODIAC_ORDER if z in set(zodiacs)]
 
     def nums(zodiacs):
         out = []
@@ -5120,32 +5108,20 @@ def _jiuxiao_combo_track(base=10):
 
     out_records = []
     for r in records:
-        top3 = [r["top1"], r["top2"], r["top3"]]
-        top4 = top3 + [r["top4"]]
-        ge7 = [z for z, v in r["votes"].items() if v >= 7]
-        core = order(top3)
-        mid = order([z for z in top4 if z not in top3])
-        base_z = order([z for z in ge7 if z not in top4])
-        core_nums = nums(core)
-        mid_nums = nums(mid)
-        base_nums = nums(base_z)
-        layers = [
-            {"name": "核心", "zodiacs": "".join(core), "nums": core_nums, "weight": 3, "amount": base * 3},
-            {"name": "中层", "zodiacs": "".join(mid), "nums": mid_nums, "weight": 2, "amount": base * 2},
-            {"name": "基础", "zodiacs": "".join(base_z), "nums": base_nums, "weight": 1, "amount": base * 1},
-        ]
+        layers = []
+        for i, w in ((1, 4), (2, 3), (3, 2), (4, 1)):
+            z = r[f"top{i}"]
+            layers.append({"name": f"Top{i}肖", "zodiacs": z, "nums": nums([z]), "weight": w, "amount": base * w})
         total_cost = sum(len(L["nums"]) * L["amount"] for L in layers)
         open_num = r.get("open_num")
         pending = r.get("pending")
         hit_layer = None
         profit = None
         if not pending and open_num is not None:
-            if open_num in core_nums:
-                hit_layer = "核心"
-            elif open_num in mid_nums:
-                hit_layer = "中层"
-            elif open_num in base_nums:
-                hit_layer = "基础"
+            for L in layers:
+                if open_num in L["nums"]:
+                    hit_layer = L["name"]
+                    break
             if hit_layer:
                 hit_amt = next(L["amount"] for L in layers if L["name"] == hit_layer)
                 profit = round(hit_amt * STRATEGY_ODDS - total_cost, 2)
@@ -5162,9 +5138,10 @@ def _jiuxiao_combo_track(base=10):
     total_cost = sum(x["total_cost"] for x in settled)
     total_profit = sum((x["profit"] or 0) for x in settled)
     hits = sum(1 for x in settled if x["hit_layer"])
-    core_hits = sum(1 for x in settled if x["hit_layer"] == "核心")
-    mid_hits = sum(1 for x in settled if x["hit_layer"] == "中层")
-    base_hits = sum(1 for x in settled if x["hit_layer"] == "基础")
+    top1_hits = sum(1 for x in settled if x["hit_layer"] == "Top1肖")
+    top2_hits = sum(1 for x in settled if x["hit_layer"] == "Top2肖")
+    top3_hits = sum(1 for x in settled if x["hit_layer"] == "Top3肖")
+    top4_hits = sum(1 for x in settled if x["hit_layer"] == "Top4肖")
     return {
         "ok": True,
         "start_date": JIUXIAO_TRACK_START,
@@ -5176,7 +5153,7 @@ def _jiuxiao_combo_track(base=10):
             "pending_periods": sum(1 for x in out_records if x["pending"]),
             "hits": hits,
             "hit_rate": round(hits / len(settled) * 100, 1) if settled else 0,
-            "core_hits": core_hits, "mid_hits": mid_hits, "base_hits": base_hits,
+            "top1_hits": top1_hits, "top2_hits": top2_hits, "top3_hits": top3_hits, "top4_hits": top4_hits,
             "total_cost": round(total_cost, 2),
             "total_profit": round(total_profit, 2),
             "roi": round(total_profit / total_cost * 100, 2) if total_cost else 0,
@@ -5186,7 +5163,7 @@ def _jiuxiao_combo_track(base=10):
 
 @app.get("/api/jiuxiao/combo/track")
 def jiuxiao_combo_track(base: int = 10, user=Header(None, alias="authorization")):
-    """3:2:1 共识加码 · 每期买 历史跟踪列表。"""
+    """4:3:2:1 共识加码 · 每期买 历史跟踪列表。"""
     require_user(user)
     try:
         base = int(base) if base and int(base) > 0 else 10
