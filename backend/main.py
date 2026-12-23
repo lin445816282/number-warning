@@ -5398,6 +5398,22 @@ def _mypnl_ai_decision():
         L.append(f"{z} {v} 票")
     L.append("")
 
+    # 已验证成立的规律（样本外 z 检验已确认，自动纳入决策约束）
+    confirmed = []
+    try:
+        db2 = get_db()
+        _ensure_jiuxiao_pattern_table(db2)
+        confirmed = [dict(r) for r in db2.execute(
+            "SELECT desc, sample_total, sample_hit, hit_rate, baseline FROM jiuxiao_pattern WHERE status='已确认' ORDER BY id").fetchall()]
+        db2.close()
+    except Exception:
+        pass
+    if confirmed:
+        L.append("【已验证成立的规律】（样本外 z 检验已确认，决策时作为约束参考）")
+        for c in confirmed:
+            L.append(f"- {c['desc']}（样本{c['sample_total']}期 命中{c['sample_hit']} 命中率{c['hit_rate']}% vs 基线{c['baseline']}%）")
+        L.append("")
+
     L.append("请给出「今天怎么下单」的决策（简洁中文，200字内，分点）：")
     L.append("1. 下单 / 停手 / 减仓 判断 + 理由（结合当前连中连亏节奏）。")
     L.append("2. 若下单，下哪几层（只 Top1？还是 Top1~Top4 全下）+ 每层金额建议（保持/加/减）。")
