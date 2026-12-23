@@ -3424,6 +3424,7 @@ table.data tr.warn td{background:var(--warnbg)}
               <span style="background:#fff3cd;color:#8a6d00;border:1px solid #ffe08a;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600">📋 主表=每期都买（不应用停手）· 下方含 🛑 停手版对照</span>
               <span v-if="jiuxiaoComboTrack" style="font-size:12px;color:var(--ink2)">自 {{ jiuxiaoComboTrack.start_date }} 起 · 赔率 {{ jiuxiaoComboTrack.odds }} · 按基础 10 元</span>
               <button class="btn btn-sm" @click="loadJiuxiaoComboTrack()" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
+              <select v-model="jiuxiaoComboMonth" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff"><option value="">全部月份</option><option v-for="m in jiuxiaoComboMonths" :key="m" :value="m">{{ m }}</option></select> <select v-model="jiuxiaoComboWeek" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff"><option value="">全部周</option><option v-for="w in jiuxiaoComboWeeks" :key="w.value" :value="w.value">{{ w.label }}</option></select>
             </div>
             <div v-if="jiuxiaoComboTrack && jiuxiaoComboTrack.summary" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
               <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">已开 <b>{{ jiuxiaoComboTrack.summary.total_periods }}</b> 期</span>
@@ -3981,6 +3982,7 @@ table.data tr.warn td{background:var(--warnbg)}
               <span v-if="random9ComboTrack" style="font-size:12px;color:var(--ink2)">自 {{ random9ComboTrack.start_date }} 起 · 赔率 {{ random9ComboTrack.odds }} · 按基础 10 元</span>
               <button class="btn btn-sm" @click="copyRandom9ComboChip()" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600">📋 一键复制下单筹码</button>
               <button class="btn btn-sm" @click="loadRandom9ComboTrack()" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
+              <select v-model="random9ComboMonth" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff"><option value="">全部月份</option><option v-for="m in random9ComboMonths" :key="m" :value="m">{{ m }}</option></select> <select v-model="random9ComboWeek" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff"><option value="">全部周</option><option v-for="w in random9ComboWeeks" :key="w.value" :value="w.value">{{ w.label }}</option></select>
             </div>
             <div v-if="random9ComboTrack && random9ComboTrack.summary" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
               <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">已开 <b>{{ random9ComboTrack.summary.total_periods }}</b> 期</span>
@@ -4309,6 +4311,7 @@ table.data tr.warn td{background:var(--warnbg)}
               <span v-if="random92ComboTrack" style="font-size:12px;color:var(--ink2)">自 {{ random92ComboTrack.start_date }} 起 · 赔率 {{ random92ComboTrack.odds }} · 按基础 10 元</span>
               <button class="btn btn-sm" @click="copyRandom92ComboChip()" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600">📋 一键复制下单筹码</button>
               <button class="btn btn-sm" @click="loadRandom92ComboTrack()" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
+              <select v-model="random92ComboMonth" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff"><option value="">全部月份</option><option v-for="m in random92ComboMonths" :key="m" :value="m">{{ m }}</option></select> <select v-model="random92ComboWeek" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff"><option value="">全部周</option><option v-for="w in random92ComboWeeks" :key="w.value" :value="w.value">{{ w.label }}</option></select>
             </div>
             <div v-if="random92ComboTrack && random92ComboTrack.summary" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
               <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">已开 <b>{{ random92ComboTrack.summary.total_periods }}</b> 期</span>
@@ -4638,6 +4641,7 @@ table.data tr.warn td{background:var(--warnbg)}
               <span v-if="random93ComboTrack" style="font-size:12px;color:var(--ink2)">自 {{ random93ComboTrack.start_date }} 起 · 赔率 {{ random93ComboTrack.odds }} · 按基础 10 元</span>
               <button class="btn btn-sm" @click="copyRandom93ComboChip()" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600">📋 一键复制下单筹码</button>
               <button class="btn btn-sm" @click="loadRandom93ComboTrack()" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
+              <select v-model="random93ComboMonth" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff"><option value="">全部月份</option><option v-for="m in random93ComboMonths" :key="m" :value="m">{{ m }}</option></select> <select v-model="random93ComboWeek" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff"><option value="">全部周</option><option v-for="w in random93ComboWeeks" :key="w.value" :value="w.value">{{ w.label }}</option></select>
             </div>
             <div v-if="random93ComboTrack && random93ComboTrack.summary" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
               <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">已开 <b>{{ random93ComboTrack.summary.total_periods }}</b> 期</span>
@@ -8047,6 +8051,34 @@ createApp({
     const jiuxiaoPlansMeta = ref({});
     const jiuxiaoCombo = ref(null);
     const jiuxiaoComboTrack = ref(null);
+    const jiuxiaoComboMonth = ref('');
+    const jiuxiaoComboWeek = ref('');
+    const jiuxiaoComboMonths = computed(() => {
+      const t = jiuxiaoComboTrack.value;
+      if (!t || !t.records) return [];
+      return [...new Set(t.records.map(r => (r.date || '').slice(0, 7)))].filter(Boolean).sort();
+    });
+    const jiuxiaoComboWeeks = computed(() => {
+      const t = jiuxiaoComboTrack.value;
+      if (!t || !t.records) return [];
+      const weeks = new Map();
+      for (const r of t.records) {
+        const d = r.date;
+        if (!d || d.length < 10) continue;
+        const pp = d.split('-').map(Number);
+        const dt = new Date(pp[0], pp[1] - 1, pp[2]);
+        const day = dt.getDay();
+        dt.setDate(dt.getDate() - (day === 0 ? 6 : day - 1));
+        const monday = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+        if (!weeks.has(monday)) {
+          const sunday = new Date(dt); sunday.setDate(sunday.getDate() + 6);
+          const sundayStr = `${sunday.getFullYear()}-${String(sunday.getMonth()+1).padStart(2,'0')}-${String(sunday.getDate()).padStart(2,'0')}`;
+          weeks.set(monday, { value: monday, end: sundayStr, label: `${monday.slice(5).replace('-','/')}~${sundayStr.slice(5).replace('-','/')}` });
+        }
+      }
+      return [...weeks.values()].sort((a,b) => a.value < b.value ? 1 : -1);
+    });
+
     const jiuxiaoComboBase = ref(10);
     const myPnl = ref(null);
     const myPnlDate = ref('');
@@ -8100,7 +8132,14 @@ createApp({
           amount: L.amount || 0, weight: L.weight || 0,
         };
       };
-      return [...t.records].reverse().map(r => ({
+            let recs = t.records;
+      if (jiuxiaoComboWeek.value) {
+        const wk = jiuxiaoComboWeeks.value.find(w => w.value === jiuxiaoComboWeek.value);
+        if (wk) recs = recs.filter(r => r.date >= wk.value && r.date <= wk.end);
+      } else if (jiuxiaoComboMonth.value) {
+        recs = recs.filter(r => (r.date || '').slice(0, 7) === jiuxiaoComboMonth.value);
+      }
+      return [...recs].reverse().map(r => ({
         date: r.date, period: r.period,
         open_num: r.open_num, open_zodiac: r.open_zodiac,
         pending: r.pending, hit_layer: r.hit_layer, profit: r.profit, total_cost: r.total_cost,
@@ -8432,6 +8471,34 @@ createApp({
       return [...t.records].reverse();
     });
     const random9ComboTrack = ref(null);
+    const random9ComboMonth = ref('');
+    const random9ComboWeek = ref('');
+    const random9ComboMonths = computed(() => {
+      const t = random9ComboTrack.value;
+      if (!t || !t.records) return [];
+      return [...new Set(t.records.map(r => (r.date || '').slice(0, 7)))].filter(Boolean).sort();
+    });
+    const random9ComboWeeks = computed(() => {
+      const t = random9ComboTrack.value;
+      if (!t || !t.records) return [];
+      const weeks = new Map();
+      for (const r of t.records) {
+        const d = r.date;
+        if (!d || d.length < 10) continue;
+        const pp = d.split('-').map(Number);
+        const dt = new Date(pp[0], pp[1] - 1, pp[2]);
+        const day = dt.getDay();
+        dt.setDate(dt.getDate() - (day === 0 ? 6 : day - 1));
+        const monday = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+        if (!weeks.has(monday)) {
+          const sunday = new Date(dt); sunday.setDate(sunday.getDate() + 6);
+          const sundayStr = `${sunday.getFullYear()}-${String(sunday.getMonth()+1).padStart(2,'0')}-${String(sunday.getDate()).padStart(2,'0')}`;
+          weeks.set(monday, { value: monday, end: sundayStr, label: `${monday.slice(5).replace('-','/')}~${sundayStr.slice(5).replace('-','/')}` });
+        }
+      }
+      return [...weeks.values()].sort((a,b) => a.value < b.value ? 1 : -1);
+    });
+
     async function loadRandom9ComboTrack() {
       try {
         random9ComboTrack.value = await api('GET', '/api/random9/combo/track?base=10');
@@ -8446,7 +8513,14 @@ createApp({
         L = L || {};
         return { name: L.name || '—', zodiacs: L.zodiacs || '—', numsText: (L.nums || []).map(n => pad(n)).join('.') || '—', amount: L.amount || 0, weight: L.weight || 0 };
       };
-      return [...t.records].reverse().map(r => ({
+            let recs = t.records;
+      if (random9ComboWeek.value) {
+        const wk = random9ComboWeeks.value.find(w => w.value === random9ComboWeek.value);
+        if (wk) recs = recs.filter(r => r.date >= wk.value && r.date <= wk.end);
+      } else if (random9ComboMonth.value) {
+        recs = recs.filter(r => (r.date || '').slice(0, 7) === random9ComboMonth.value);
+      }
+      return [...recs].reverse().map(r => ({
         date: r.date,
         open_num: r.open_num, open_zodiac: r.open_zodiac,
         pending: r.pending, hit_layer: r.hit_layer, profit: r.profit, total_cost: r.total_cost,
@@ -8589,6 +8663,34 @@ createApp({
       return [...t.records].reverse();
     });
     const random92ComboTrack = ref(null);
+    const random92ComboMonth = ref('');
+    const random92ComboWeek = ref('');
+    const random92ComboMonths = computed(() => {
+      const t = random92ComboTrack.value;
+      if (!t || !t.records) return [];
+      return [...new Set(t.records.map(r => (r.date || '').slice(0, 7)))].filter(Boolean).sort();
+    });
+    const random92ComboWeeks = computed(() => {
+      const t = random92ComboTrack.value;
+      if (!t || !t.records) return [];
+      const weeks = new Map();
+      for (const r of t.records) {
+        const d = r.date;
+        if (!d || d.length < 10) continue;
+        const pp = d.split('-').map(Number);
+        const dt = new Date(pp[0], pp[1] - 1, pp[2]);
+        const day = dt.getDay();
+        dt.setDate(dt.getDate() - (day === 0 ? 6 : day - 1));
+        const monday = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+        if (!weeks.has(monday)) {
+          const sunday = new Date(dt); sunday.setDate(sunday.getDate() + 6);
+          const sundayStr = `${sunday.getFullYear()}-${String(sunday.getMonth()+1).padStart(2,'0')}-${String(sunday.getDate()).padStart(2,'0')}`;
+          weeks.set(monday, { value: monday, end: sundayStr, label: `${monday.slice(5).replace('-','/')}~${sundayStr.slice(5).replace('-','/')}` });
+        }
+      }
+      return [...weeks.values()].sort((a,b) => a.value < b.value ? 1 : -1);
+    });
+
     async function loadRandom92ComboTrack() {
       try {
         random92ComboTrack.value = await api('GET', '/api/random9-2/combo/track?base=10');
@@ -8603,7 +8705,14 @@ createApp({
         L = L || {};
         return { name: L.name || '—', zodiacs: L.zodiacs || '—', numsText: (L.nums || []).map(n => pad(n)).join('.') || '—', amount: L.amount || 0, weight: L.weight || 0 };
       };
-      return [...t.records].reverse().map(r => ({
+            let recs = t.records;
+      if (random92ComboWeek.value) {
+        const wk = random92ComboWeeks.value.find(w => w.value === random92ComboWeek.value);
+        if (wk) recs = recs.filter(r => r.date >= wk.value && r.date <= wk.end);
+      } else if (random92ComboMonth.value) {
+        recs = recs.filter(r => (r.date || '').slice(0, 7) === random92ComboMonth.value);
+      }
+      return [...recs].reverse().map(r => ({
         date: r.date,
         open_num: r.open_num, open_zodiac: r.open_zodiac,
         pending: r.pending, hit_layer: r.hit_layer, profit: r.profit, total_cost: r.total_cost,
@@ -8747,6 +8856,34 @@ createApp({
       return [...t.records].reverse();
     });
     const random93ComboTrack = ref(null);
+    const random93ComboMonth = ref('');
+    const random93ComboWeek = ref('');
+    const random93ComboMonths = computed(() => {
+      const t = random93ComboTrack.value;
+      if (!t || !t.records) return [];
+      return [...new Set(t.records.map(r => (r.date || '').slice(0, 7)))].filter(Boolean).sort();
+    });
+    const random93ComboWeeks = computed(() => {
+      const t = random93ComboTrack.value;
+      if (!t || !t.records) return [];
+      const weeks = new Map();
+      for (const r of t.records) {
+        const d = r.date;
+        if (!d || d.length < 10) continue;
+        const pp = d.split('-').map(Number);
+        const dt = new Date(pp[0], pp[1] - 1, pp[2]);
+        const day = dt.getDay();
+        dt.setDate(dt.getDate() - (day === 0 ? 6 : day - 1));
+        const monday = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+        if (!weeks.has(monday)) {
+          const sunday = new Date(dt); sunday.setDate(sunday.getDate() + 6);
+          const sundayStr = `${sunday.getFullYear()}-${String(sunday.getMonth()+1).padStart(2,'0')}-${String(sunday.getDate()).padStart(2,'0')}`;
+          weeks.set(monday, { value: monday, end: sundayStr, label: `${monday.slice(5).replace('-','/')}~${sundayStr.slice(5).replace('-','/')}` });
+        }
+      }
+      return [...weeks.values()].sort((a,b) => a.value < b.value ? 1 : -1);
+    });
+
     async function loadRandom93ComboTrack() {
       try {
         random93ComboTrack.value = await api('GET', '/api/random9-3/combo/track?base=10');
@@ -8761,7 +8898,14 @@ createApp({
         L = L || {};
         return { name: L.name || '—', zodiacs: L.zodiacs || '—', numsText: (L.nums || []).map(n => pad(n)).join('.') || '—', amount: L.amount || 0, weight: L.weight || 0 };
       };
-      return [...t.records].reverse().map(r => ({
+            let recs = t.records;
+      if (random93ComboWeek.value) {
+        const wk = random93ComboWeeks.value.find(w => w.value === random93ComboWeek.value);
+        if (wk) recs = recs.filter(r => r.date >= wk.value && r.date <= wk.end);
+      } else if (random93ComboMonth.value) {
+        recs = recs.filter(r => (r.date || '').slice(0, 7) === random93ComboMonth.value);
+      }
+      return [...recs].reverse().map(r => ({
         date: r.date,
         open_num: r.open_num, open_zodiac: r.open_zodiac,
         pending: r.pending, hit_layer: r.hit_layer, profit: r.profit, total_cost: r.total_cost,
@@ -9479,7 +9623,7 @@ createApp({
       dash, recs, recPage, recTotal, recTotalPages, recPageSize, recFilter, selectedIds, allSelected,
       cycles, histories, dimStats, st, coreSummary, otherSummary, warnOffset, users, roles, menus_all, selRoleId, selRoleMenus,
       dimTab, dimDict, dimCur, curDim, loadDimDict, tagRankStyle, copyTagNumbers,
-      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, realOrder, realOrderFrom, realOrderTo, realOrderType, orderTypeLabel, loadRealOrder, setRealOrderRange, realOrderRegen, realOrderRegenLoading, realOrderDaily, realOrderRisk, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, tailHitStrategy, tailHitSeq, tailHitByMonth, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, zodiacHitStrategy, zodiacHitSeq, zodiacHitByMonth, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, soData, soLoading, soCards, loadSizeOddeven, soRecords, jiuxiaoSource, loadJiuxiao, loadJiuxiaoPlans, jiuxiaoPlans, jiuxiaoPlansLoading, jiuxiaoPlansMeta, jiuxiaoPlanBest, jiuxiaoPlanTier, jiuxiaoCombo, jiuxiaoComboBase, loadJiuxiaoCombo, jiuxiaoComboLayers, jiuxiaoComboTotal, jiuxiaoComboText, copyJiuxiaoCombo, copyJiuxiaoComboTotal, jiuxiaoComboTrack, loadJiuxiaoComboTrack, jiuxiaoComboTrackRows, jiuxiaoComboStop, loadJiuxiaoComboStop, jiuxiaoComboStopRows, myPnl, myPnlDate, myPnlVal, myPnlNote, myPnlSaving, loadMyPnl, saveMyPnl, deleteMyPnl, myPnlToday, myPnlTodayResult, fillTodayPnl, loadHitTrend, jiuxiaoLoading, jiuxiaoQueryDate, jiuxiaoQueryRec, jiuxiaoQueryGroups, jiuxiaoSourceRecords, copyJiuxiaoGroup, copyJiuxiaoGroupNums, jiuxiaoTlKey, jiuxiaoTlView, jiuxiaoTlData, jiuxiaoTlConclusion, jiuxiaoAiStrategy, jiuxiaoAi, jiuxiaoAiLoading, jiuxiaoAiError, jiuxiaoColorSeq, jiuxiaoColorByMonth, jiuxiaoMatrix, hitTrendCompare, runJiuxiaoAi, random9, loadRandom9, random9Loading, random9Chase, random9ChaseRounds, random9ComboTrack, loadRandom9ComboTrack, random9ComboTrackRows, random9ComboStop, loadRandom9ComboStop, random9ComboStopRows, random9ComboChipText, copyRandom9ComboChip, random9Records, random9Latest, random9LatestGroups, random9VoteGroups, random9AiStrategy, random9Ai, random9AiLoading, random9AiError, random9ColorSeq, random9ColorByMonth, runRandom9Ai, random92, loadRandom92, random92Loading, random92Chase, random92ChaseRounds, random92ComboTrack, loadRandom92ComboTrack, random92ComboTrackRows, random92ComboStop, loadRandom92ComboStop, random92ComboStopRows, random92ComboChipText, copyRandom92ComboChip, random92Records, random92Latest, random92LatestGroups, random92VoteGroups, random92AiStrategy, random92Ai, random92AiLoading, random92AiError, random92ColorSeq, random92ColorByMonth, runRandom92Ai, random9Stop, loadRandom9Stop, random9StopRecords, random92Stop, loadRandom92Stop, random92StopRecords, random93, loadRandom93, random93Loading, random93Chase, random93ChaseRounds, random93ComboTrack, loadRandom93ComboTrack, random93ComboTrackRows, random93ComboStop, loadRandom93ComboStop, random93ComboStopRows, random93ComboChipText, copyRandom93ComboChip, random93Records, random93Latest, random93LatestGroups, random93VoteGroups, random93AiStrategy, random93Ai, random93AiLoading, random93AiError, random93ColorSeq, random93ColorByMonth, runRandom93Ai, random93Stop, loadRandom93Stop, random93StopRecords, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuHitStrategy, sizuHitSeq, sizuHitByMonth, sizuLatest, sizuRecordsReversed, sizuGapDist, sizuChase, sizuChaseIncr, sizuCompare, sizuChaseTab, sizuChaseView, sizuCmp, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
+      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, realOrder, realOrderFrom, realOrderTo, realOrderType, orderTypeLabel, loadRealOrder, setRealOrderRange, realOrderRegen, realOrderRegenLoading, realOrderDaily, realOrderRisk, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, tailHitStrategy, tailHitSeq, tailHitByMonth, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, zodiacHitStrategy, zodiacHitSeq, zodiacHitByMonth, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, soData, soLoading, soCards, loadSizeOddeven, soRecords, jiuxiaoSource, loadJiuxiao, loadJiuxiaoPlans, jiuxiaoPlans, jiuxiaoPlansLoading, jiuxiaoPlansMeta, jiuxiaoPlanBest, jiuxiaoPlanTier, jiuxiaoCombo, jiuxiaoComboBase, loadJiuxiaoCombo, jiuxiaoComboLayers, jiuxiaoComboTotal, jiuxiaoComboText, copyJiuxiaoCombo, copyJiuxiaoComboTotal, jiuxiaoComboTrack, loadJiuxiaoComboTrack, jiuxiaoComboTrackRows, jiuxiaoComboMonth, jiuxiaoComboWeek, jiuxiaoComboMonths, jiuxiaoComboWeeks, jiuxiaoComboStop, loadJiuxiaoComboStop, jiuxiaoComboStopRows, myPnl, myPnlDate, myPnlVal, myPnlNote, myPnlSaving, loadMyPnl, saveMyPnl, deleteMyPnl, myPnlToday, myPnlTodayResult, fillTodayPnl, loadHitTrend, jiuxiaoLoading, jiuxiaoQueryDate, jiuxiaoQueryRec, jiuxiaoQueryGroups, jiuxiaoSourceRecords, copyJiuxiaoGroup, copyJiuxiaoGroupNums, jiuxiaoTlKey, jiuxiaoTlView, jiuxiaoTlData, jiuxiaoTlConclusion, jiuxiaoAiStrategy, jiuxiaoAi, jiuxiaoAiLoading, jiuxiaoAiError, jiuxiaoColorSeq, jiuxiaoColorByMonth, jiuxiaoMatrix, hitTrendCompare, runJiuxiaoAi, random9, loadRandom9, random9Loading, random9Chase, random9ChaseRounds, random9ComboTrack, loadRandom9ComboTrack, random9ComboTrackRows, random9ComboMonth, random9ComboWeek, random9ComboMonths, random9ComboWeeks, random9ComboStop, loadRandom9ComboStop, random9ComboStopRows, random9ComboChipText, copyRandom9ComboChip, random9Records, random9Latest, random9LatestGroups, random9VoteGroups, random9AiStrategy, random9Ai, random9AiLoading, random9AiError, random9ColorSeq, random9ColorByMonth, runRandom9Ai, random92, loadRandom92, random92Loading, random92Chase, random92ChaseRounds, random92ComboTrack, loadRandom92ComboTrack, random92ComboTrackRows, random92ComboMonth, random92ComboWeek, random92ComboMonths, random92ComboWeeks, random92ComboStop, loadRandom92ComboStop, random92ComboStopRows, random92ComboChipText, copyRandom92ComboChip, random92Records, random92Latest, random92LatestGroups, random92VoteGroups, random92AiStrategy, random92Ai, random92AiLoading, random92AiError, random92ColorSeq, random92ColorByMonth, runRandom92Ai, random9Stop, loadRandom9Stop, random9StopRecords, random92Stop, loadRandom92Stop, random92StopRecords, random93, loadRandom93, random93Loading, random93Chase, random93ChaseRounds, random93ComboTrack, loadRandom93ComboTrack, random93ComboTrackRows, random93ComboMonth, random93ComboWeek, random93ComboMonths, random93ComboWeeks, random93ComboStop, loadRandom93ComboStop, random93ComboStopRows, random93ComboChipText, copyRandom93ComboChip, random93Records, random93Latest, random93LatestGroups, random93VoteGroups, random93AiStrategy, random93Ai, random93AiLoading, random93AiError, random93ColorSeq, random93ColorByMonth, runRandom93Ai, random93Stop, loadRandom93Stop, random93StopRecords, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuHitStrategy, sizuHitSeq, sizuHitByMonth, sizuLatest, sizuRecordsReversed, sizuGapDist, sizuChase, sizuChaseIncr, sizuCompare, sizuChaseTab, sizuChaseView, sizuCmp, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
       schemeList, schemeFilter, schemeFilters, schemeScanning, schemeScanMsg, schemeTotal, loadSchemeList, runSchemeScan, runSchemeForward, schemeStatusText, schemeStatusStyle, overfitText, overfitStyle,
       picksList, picksDate, schemeDetailOpen, schemeDetailName, schemeDetailList, schemeDetailLoading, loadSchemePicks, fmtPicks, recentSeqStr, copySchemePicks, copyAllPicks, toggleSchemeDetail,
       featuredList, filteredPicks, showOnlyPicks, schemeDetailSummary, copyFeatured, paperTrade, loadPaperTrade, consensus, loadConsensus, copyConsensus, rolling, loadRolling, showRolling, generalize, loadGeneralize, showGeneralize,
