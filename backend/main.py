@@ -5431,6 +5431,228 @@ def mypnl_ai_decision(user=Header(None, alias="authorization")):
         return {"ok": False, "error": f"AI 决策失败：{e}"}
 
 
+def _ensure_jiuxiao_observe_table(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS jiuxiao_observe_note (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      note_date TEXT NOT NULL,
+      content TEXT NOT NULL,
+      note_type TEXT DEFAULT '观察',
+      status TEXT DEFAULT '观察中',
+      source TEXT DEFAULT 'ai',
+      create_time TEXT,
+      update_time TEXT
+    )""")
+
+
+def _jiuxiao_observe_data():
+    """收集九肖 4:3:2:1 下单数据供 AI 观察：整体统计 + 分层命中 + 连中连亏 + 最近走势 + 生肖热度 + 按月命中率。"""
+    track = _jiuxiao_combo_track(base=10)
+    records = track.get("records") or []
+    settled = [r for r in records if not r.get("pending")]
+    s = track.get("summary") or {}
+
+    # 连中连亏
+    max_hit = cur_hit = max_miss = cur_miss = 0
+    for r in settled:
+        if r.get("hit_layer"):
+            cur_hit += 1; cur_miss = 0; max_hit = max(max_hit, cur_hit)
+        else:
+            cur_miss += 1; cur_hit = 0; max_miss = max(max_miss, cur_miss)
+    cur = 0
+    if settled:
+        last_hit = bool(settled[-1].get("hit_layer"))
+        for r in reversed(settled):
+            if bool(r.get("hit_layer")) == last_hit:
+                cur += 1
+            else:
+                break
+        cur = cur if last_hit else -cur
+
+    # 分层命中
+    layer_hits = {"Top1肖": 0, "Top2肖": 0, "Top3肖": 0, "Top4肖": 0}
+    for r in settled:
+        if r.get("hit_layer") in layer_hits:
+            layer_hits[r["hit_layer"]] += 1
+
+    # 生肖热度
+    vote = _compute_jiuxiao_vote()
+    vote_records = vote.get("records") or []
+    latest_vote = vote_records[-1] if vote_records else {}
+    top_zodiacs = sorted((latest_vote.get("votes") or {}).items(), key=lambda x: -x[1])[:5]
+
+    # 按月命中率
+    monthly = {}
+    for r in settled:
+        m = (r.get("date") or "")[:7]
+        if not m:
+            continue
+        monthly.setdefault(m, {"total": 0, "hits": 0})
+        monthly[m]["total"] += 1
+        if r.get("hit_layer"):
+            monthly[m]["hits"] += 1
+
+    return {
+        "total_periods": s.get("total_periods", 0),
+        "hits": s.get("hits", 0),
+        "hit_rate": s.get("hit_rate", 0),
+        "total_cost": s.get("total_cost", 0),
+        "total_profit": s.get("total_profit", 0),
+        "roi": s.get("roi", 0),
+        "layer_hits": layer_hits,
+        "max_hit": max_hit, "max_miss": max_miss, "cur_streak": cur,
+        "recent": settled[-30:],
+        "top_zodiacs": [{"zodiac": z, "votes": v} for z, v in top_zodiacs],
+        "monthly": [{"month": m, "total": v["total"], "hits": v["hits"],
+                     "rate": round(v["hits"] / v["total"] * 100, 1) if v["total"] else 0}
+                    for m, v in sorted(monthly.items())],
+    }
+
+
+def _jiuxiao_observe_ai(history_notes=None):
+    """AI 观察九肖 4:3:2:1 数据，产出观察笔记（不急着下结论，只观察、找规律、标记待验证）。"""
+    import json as _json
+    import urllib.request
+    key = _load_deepseek_key()
+    if not key:
+        return {"ok": False, "error": "未配置 DeepSeek API Key"}
+    data = _jiuxiao_observe_data()
+    if not data["total_periods"]:
+        return {"ok": False, "error": "无已开奖数据，无法观察"}
+
+    L = []
+    L.append("你是一个真实想靠六合彩赚钱的人。你目前找到的最适宜方法是「九肖 4:3:2:1 下单」：每天用 10 个预测来源投票，买得票最高的 4 个生肖（Top1~Top4），按 4/3/2/1 权重下注，赔率 47 倍。")
+    L.append("你现在要做的不是急着决定今天买不买，而是像研究员一样：观察数据、记录现象、提出规律假设、标记哪些需要继续跟踪验证。")
+    L.append("")
+    L.append("【当前观察数据】")
+    L.append(f"整体：已开 {data['total_periods']} 期，命中 {data['hits']} 次（命中率 {data['hit_rate']}%），总投入 {data['total_cost']}，总盈亏 {data['total_profit']}，ROI {data['roi']}%。")
+    L.append(f"分层命中：Top1 {data['layer_hits']['Top1肖']}次、Top2 {data['layer_hits']['Top2肖']}次、Top3 {data['layer_hits']['Top3肖']}次、Top4 {data['layer_hits']['Top4肖']}次。")
+    L.append(f"连中连亏：最长连中 {data['max_hit']} 期，最长连亏 {data['max_miss']} 期，当前{'连中' if data['cur_streak'] > 0 else '连亏'}{abs(data['cur_streak'])} 期。")
+    L.append("")
+    L.append("最近30期走势（旧→新）：")
+    for r in data["recent"]:
+        res = ("中·" + r["hit_layer"]) if r.get("hit_layer") else "空"
+        pnl = r.get("profit")
+        L.append(f"{r['date']} 开{r.get('open_num') or '?'}{r.get('open_zodiac') or ''} → {res} 盈亏{('+' if (pnl or 0) >= 0 else '')}{pnl}")
+    L.append("")
+    L.append("当前生肖投票热度 Top5：" + "、".join(f"{z['zodiac']}{z['votes']}票" for z in data["top_zodiacs"]))
+    L.append("")
+    L.append("按月命中率：" + "、".join(f"{m['month']} {m['rate']}%({m['hits']}/{m['total']})" for m in data["monthly"]))
+    L.append("")
+    if history_notes:
+        L.append("【你之前的观察笔记】（供衔接，避免重复观察）")
+        for n in history_notes[:5]:
+            L.append(f"[{n.get('note_date', '')}·{n.get('status', '')}] {n.get('content', '')}")
+        L.append("")
+    L.append("请产出一篇观察笔记（简洁中文，250字内，分点），要求：")
+    L.append("1.【观察现象】客观描述当前数据状态：冷热、连中连亏节奏、哪个层最近在出、生肖热度是否集中。")
+    L.append("2.【规律假设】提出 1~3 条可能的规律，每条标注「待验证」，不要下定论。")
+    L.append("3.【下一步观察重点】接下来重点跟踪什么指标来验证这些规律。")
+    L.append("注意：不要给「今天买不买/买多少」的结论，只做观察、记录、找规律。")
+    prompt = "\n".join(L)
+
+    body = _json.dumps({
+        "model": "deepseek-chat",
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.3,
+        "stream": False,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.deepseek.com/chat/completions",
+        data=body,
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+    )
+    resp = _json.loads(urllib.request.urlopen(req, timeout=90).read())
+    content = resp["choices"][0]["message"]["content"]
+    return {"ok": True, "observation": content}
+
+
+@app.get("/api/jiuxiao/observe")
+def jiuxiao_observe(user=Header(None, alias="authorization")):
+    """AI 观察九肖 4:3:2:1 数据，产出观察笔记（不保存，先展示给用户决定是否保存）。"""
+    require_user(user)
+    try:
+        db = get_db()
+        _ensure_jiuxiao_observe_table(db)
+        history = [dict(r) for r in db.execute("SELECT * FROM jiuxiao_observe_note ORDER BY id DESC LIMIT 5").fetchall()]
+        db.close()
+        return _jiuxiao_observe_ai(history_notes=history)
+    except Exception as e:
+        return {"ok": False, "error": f"AI 观察失败：{e}"}
+
+
+@app.get("/api/jiuxiao/observe/notes")
+def jiuxiao_observe_notes(limit: int = 100, user=Header(None, alias="authorization")):
+    """列出观察笔记（倒序）。"""
+    require_user(user)
+    try:
+        limit = int(limit) if limit and int(limit) > 0 else 100
+    except Exception:
+        limit = 100
+    db = get_db()
+    _ensure_jiuxiao_observe_table(db)
+    rows = db.execute("SELECT * FROM jiuxiao_observe_note ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    db.close()
+    return {"ok": True, "notes": [dict(r) for r in rows]}
+
+
+@app.post("/api/jiuxiao/observe/save")
+def jiuxiao_observe_save(body: dict, user=Header(None, alias="authorization")):
+    """保存观察笔记（手动记笔记 或 保存 AI 观察结果）。"""
+    require_user(user)
+    content = (body.get("content") or "").strip()
+    if not content:
+        raise HTTPException(400, "笔记内容不能为空")
+    note_date = (body.get("date") or "").strip() or date.today().strftime("%Y-%m-%d")
+    note_type = (body.get("note_type") or "观察").strip() or "观察"
+    status = (body.get("status") or "观察中").strip() or "观察中"
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    db = get_db()
+    _ensure_jiuxiao_observe_table(db)
+    note_id = body.get("id")
+    if note_id:
+        db.execute("UPDATE jiuxiao_observe_note SET content=?, note_type=?, status=?, note_date=?, update_time=? WHERE id=?",
+                   (content, note_type, status, note_date, now, note_id))
+    else:
+        source = "manual" if (body.get("source") or "ai") == "manual" else "ai"
+        db.execute("INSERT INTO jiuxiao_observe_note (note_date, content, note_type, status, source, create_time, update_time) VALUES (?,?,?,?,?,?,?)",
+                   (note_date, content, note_type, status, source, now, now))
+    db.commit()
+    db.close()
+    return {"ok": True}
+
+
+@app.post("/api/jiuxiao/observe/status")
+def jiuxiao_observe_status(body: dict, user=Header(None, alias="authorization")):
+    """更新笔记状态（观察中/验证中/已确认/已失效），用于跟踪规律。"""
+    require_user(user)
+    note_id = body.get("id")
+    status = (body.get("status") or "").strip()
+    if not note_id or not status:
+        raise HTTPException(400, "参数无效")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    db = get_db()
+    _ensure_jiuxiao_observe_table(db)
+    db.execute("UPDATE jiuxiao_observe_note SET status=?, update_time=? WHERE id=?", (status, now, note_id))
+    db.commit()
+    db.close()
+    return {"ok": True}
+
+
+@app.post("/api/jiuxiao/observe/delete")
+def jiuxiao_observe_delete(body: dict, user=Header(None, alias="authorization")):
+    """删除观察笔记。"""
+    require_user(user)
+    note_id = body.get("id")
+    if not note_id:
+        raise HTTPException(400, "参数无效")
+    db = get_db()
+    _ensure_jiuxiao_observe_table(db)
+    db.execute("DELETE FROM jiuxiao_observe_note WHERE id=?", (note_id,))
+    db.commit()
+    db.close()
+    return {"ok": True}
+
+
 def _jiuxiao_ai_data(strategy="top1"):
     """收集九肖命中走势数据供 AI 分析：按策略（top1/top2/top3）统计每期命中 + 连中连亏 + 最近走势 + 生肖投票热度。"""
     vote = _compute_jiuxiao_vote()
