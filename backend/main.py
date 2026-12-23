@@ -5812,6 +5812,7 @@ def _random9_combo_track(base=10, salt=0, stop_enabled=False):
     if stop_enabled:
         # 停手版：主统计用买入期（profit 口径），基准用全部期（base_profit 口径，每期都买）
         b = _agg(bought_rows, "profit")
+        base = _agg(settled, "base_profit")
         summary = {
             "total_periods": len(settled),
             "pending_periods": sum(1 for x in out_records if x["pending"]),
@@ -5825,8 +5826,9 @@ def _random9_combo_track(base=10, salt=0, stop_enabled=False):
             "total_cost": b["total_cost"],
             "total_profit": b["total_profit"],
             "roi": b["roi"],
-            "base_hit_rate": _agg(settled, "base_profit")["hit_rate"],
-            "base_total_profit": _agg(settled, "base_profit")["total_profit"],
+            "base_hit_rate": base["hit_rate"],
+            "base_total_profit": base["total_profit"],
+            "base_roi": base["roi"],
         }
     else:
         summary = _agg(settled, "profit")
