@@ -5832,9 +5832,9 @@ def random9_2_combo_track(base: int = 10, user=Header(None, alias="authorization
     return _random9_combo_track(base=base, salt=RANDOM9_2_SALT)
 
 
-# ── 随机9肖·停手规则（连续空超过3期→停手，等出现一次「中」再恢复买）──
+# ── 随机9肖·停手规则（连续空达到3期→停手，等出现一次「中」再恢复买）──
 def _compute_random9_stop(salt=0):
-    """随机9肖·停手规则：每期买前4肖，但连续空超过 3 期（连空4期）→ 停手；等出现一次「中」→ 恢复买。
+    """随机9肖·停手规则：每期买前4肖，但连续空达到 3 期 → 停手；等出现一次「中」→ 恢复买。
     盈亏口径：买入期买前4肖号码、每号1元，命中赚47−N、未中亏−N（N=前4肖号码数）；停手期不买、无盈亏。"""
     vote = _compute_random9_vote(salt)
     records = vote["records"]
@@ -5871,7 +5871,7 @@ def _compute_random9_stop(salt=0):
                 empty_streak = 0
             else:
                 empty_streak += 1
-                if empty_streak > 3:      # 连续空超过 3 期（连空4期）→ 停手
+                if empty_streak >= 3:     # 连续空达到 3 期 → 停手
                     stopped = True
                     stop_count += 1
 
@@ -5899,7 +5899,7 @@ def _compute_random9_stop(salt=0):
         }
 
     return {
-        "threshold": 3,   # 连续空超过 3 期停手
+        "threshold": 3,   # 连续空达到 3 期停手
         "records": rows,
         "summary": {
             "total_periods": total_periods,
@@ -5920,14 +5920,14 @@ def _compute_random9_stop(salt=0):
 
 @app.get("/api/random9/stop")
 def random9_stop(user=Header(None, alias="authorization")):
-    """随机9肖 · 停手规则（连续空超过3期停手，等中恢复）。"""
+    """随机9肖 · 停手规则（连续空3期停手，等中恢复）。"""
     require_user(user)
     return _compute_random9_stop()
 
 
 @app.get("/api/random9-2/stop")
 def random9_2_stop(user=Header(None, alias="authorization")):
-    """随机9肖2 · 停手规则（连续空超过3期停手，等中恢复）。"""
+    """随机9肖2 · 停手规则（连续空3期停手，等中恢复）。"""
     require_user(user)
     return _compute_random9_stop(salt=RANDOM9_2_SALT)
 

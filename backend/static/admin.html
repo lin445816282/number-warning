@@ -3859,11 +3859,11 @@ table.data tr.warn td{background:var(--warnbg)}
           <!-- 停手规则（连续空超过3期停手，等中恢复） -->
           <div v-if="random9Stop" style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-              <span style="font-weight:700;font-size:13px">🛑 停手规则 · 连空超3期停手</span>
+              <span style="font-weight:700;font-size:13px">🛑 停手规则 · 连空3期停手</span>
               <button class="btn btn-sm" @click="loadRandom9Stop()" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
             </div>
             <div style="font-size:12px;color:var(--ink2);line-height:1.7;margin-bottom:10px">
-              规则：每期买前4肖，但<b>连续空超过 3 期（连空4期）→ 停手</b>，等出现一次<b>「中」</b>再恢复买。停手期不买、无盈亏。
+              规则：每期买前4肖，但<b>连续空达到 3 期 → 停手</b>，等出现一次<b>「中」</b>再恢复买。停手期不买、无盈亏。
             </div>
             <div v-if="random9Stop.today" :style="'border:1px solid ' + (random9Stop.today.stopped ? '#dc2626' : '#16a34a') + ';background:' + (random9Stop.today.stopped ? '#fef2f2' : '#f0fdf4') + ';border-radius:8px;padding:10px;margin-bottom:10px'">
               <div style="font-weight:700;font-size:13px" :style="random9Stop.today.stopped?'color:#dc2626':'color:#16a34a'">
@@ -4140,11 +4140,11 @@ table.data tr.warn td{background:var(--warnbg)}
           <!-- 停手规则（连续空超过3期停手，等中恢复） -->
           <div v-if="random92Stop" style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-              <span style="font-weight:700;font-size:13px">🛑 停手规则 · 连空超3期停手</span>
+              <span style="font-weight:700;font-size:13px">🛑 停手规则 · 连空3期停手</span>
               <button class="btn btn-sm" @click="loadRandom92Stop()" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
             </div>
             <div style="font-size:12px;color:var(--ink2);line-height:1.7;margin-bottom:10px">
-              规则：每期买前4肖，但<b>连续空超过 3 期（连空4期）→ 停手</b>，等出现一次<b>「中」</b>再恢复买。停手期不买、无盈亏。
+              规则：每期买前4肖，但<b>连续空达到 3 期 → 停手</b>，等出现一次<b>「中」</b>再恢复买。停手期不买、无盈亏。
             </div>
             <div v-if="random92Stop.today" :style="'border:1px solid ' + (random92Stop.today.stopped ? '#dc2626' : '#16a34a') + ';background:' + (random92Stop.today.stopped ? '#fef2f2' : '#f0fdf4') + ';border-radius:8px;padding:10px;margin-bottom:10px'">
               <div style="font-weight:700;font-size:13px" :style="random92Stop.today.stopped?'color:#dc2626':'color:#16a34a'">
