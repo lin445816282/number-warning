@@ -4418,6 +4418,334 @@ table.data tr.warn td{background:var(--warnbg)}
       </template>
 
 
+      <template v-if="cur==='/random9-3'">
+        <div class="topbar"><h2>随机9肖3 · 随机基准对照</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+        <div class="card">
+          <div class="card-title">🎲 随机9肖3 · 命中/空走势
+            <button class="btn btn-sm" @click="loadRandom93()" style="float:right;padding:3px 10px;font-size:12px">🔄 刷新</button>
+          </div>
+          <div style="font-size:12px;color:var(--ink2);line-height:1.8;margin-bottom:10px">
+            自 <b>2026-01-01</b> 起，每天随机生成 <b>10 组 9 肖</b>，投票统计各生肖得票 → 取 <b>前 4 肖</b>（并列按 鼠&gt;猪 顺序）→ 对比开奖生肖判 <b>中/空</b>。这是「随机基准」对照组，用来衡量真实九肖投票是否有超额收益。
+            <span style="color:var(--warn);font-weight:600">⚠️ 随机基线命中率 ≈ 33.3%（前4肖/12肖），无预测能力，仅供对照。</span>
+          </div>
+
+          <!-- 汇总 -->
+          <div v-if="random93.summary && random93.summary.top4" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:12px">
+            <div v-for="(s, k) in random93.summary" :key="k" style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fbfaf6">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">{{ k==='top1'?'Top1 肖':k==='top2'?'Top2 肖':k==='top3'?'Top3 肖':'Top4 肖' }}</div>
+              <div style="font-size:20px;font-weight:800" :style="s.hit_rate>=s.rand_base?'color:var(--ok)':'color:var(--ink2)'">{{ s.hit_rate }}%</div>
+              <div style="font-size:11px;color:var(--ink2);margin-top:2px">命中 {{ s.hits }}/{{ s.total }} · 随机基线 {{ s.rand_base }}% · 连中{{ s.max_hit_streak }} 连空{{ s.max_miss_streak }}</div>
+            </div>
+          </div>
+
+          <!-- 命中色卡走势 + AI 演算 -->
+          <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <span style="font-weight:700;font-size:13px">🎨 命中色卡走势 · AI 演算</span>
+              <select v-model="random93AiStrategy" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
+                <option value="top1">Top1 肖</option>
+                <option value="top2">Top2 肖</option>
+                <option value="top3">Top3 肖</option>
+                <option value="top4">Top4 肖</option>
+              </select>
+              <button class="btn btn-sm" @click="runRandom93Ai()" :disabled="random93AiLoading" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:8px;cursor:pointer">{{ random93AiLoading ? '演算中…' : '🔍 AI 演算' }}</button>
+            </div>
+            <div v-for="m in random93ColorByMonth" :key="m.month" style="margin-bottom:8px">
+              <div style="font-size:11px;color:var(--ink2);font-weight:600;margin-bottom:3px;font-family:Roboto Mono,monospace">{{ m.month }}（{{ m.items.length }} 期）</div>
+              <div style="display:flex;gap:4px;flex-wrap:wrap">
+                <div v-for="s in m.items" :key="s.date" :title="s.date+' 前4['+s.top4_list.join('')+']'+(s.hit===null?' 待开':(s.hit?' 开'+s.open+' ✓中':' 开'+s.open+' ✗空'))" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:24px;height:24px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;padding:0 3px;cursor:default">{{ s.hit===null?'待':(s.hit?'中':'空') }}</div>
+              </div>
+            </div>
+            <div style="font-size:11px;color:var(--ink2);margin-bottom:8px"><span style="color:#16a34a">■中</span> <span style="color:#dc2626">■空</span> <span style="color:#9ca3af">■待开</span> · 共 {{ random93ColorSeq.length }} 期（旧→新，按月份分组）</div>
+            <div v-if="random93AiError" style="color:#dc2626;font-size:12px;margin-bottom:8px">{{ random93AiError }}</div>
+            <div v-if="random93Ai" style="white-space:pre-wrap;font-size:13px;line-height:1.7;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px">{{ random93Ai }}</div>
+            <div v-else-if="!random93AiLoading" style="font-size:12px;color:#b8b0a0">点「🔍 AI 演算」让 DeepSeek 总结命中色卡走势、对比真实九肖投票。</div>
+          </div>
+
+          <!-- 每月中/空走势 -->
+          <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="font-weight:700;font-size:13px;margin-bottom:8px">📅 每月中/空走势</div>
+            <div class="table-scroll" style="max-height:360px">
+              <table class="data">
+                <thead><tr><th>月份</th><th>期数</th><th>中</th><th>空</th><th>命中率</th></tr></thead>
+                <tbody>
+                  <tr v-for="m in random93.monthly" :key="m.month">
+                    <td style="font-family:Roboto Mono,monospace">{{ m.month }}</td>
+                    <td>{{ m.total }}</td>
+                    <td style="color:var(--ok);font-weight:700">{{ m.hits }}</td>
+                    <td style="color:var(--warn)">{{ m.total - m.hits }}</td>
+                    <td :style="m.hit_rate>=33.3?'color:var(--ok);font-weight:700':'color:var(--warn)'">{{ m.hit_rate }}%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 追空买入策略 -->
+          <div v-if="random93Chase.total_rounds" style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="font-weight:700;font-size:13px;margin-bottom:6px">🎯 追空买入 · 空2买3（中就停 / 3空停）</div>
+            <!-- 今天状态 -->
+            <div v-if="random93Chase.today" style="border:1px solid #fbbf24;background:#fffbeb;border-radius:8px;padding:10px;margin-bottom:10px">
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">
+                今天（{{ random93Chase.today.date }}）需购买4肖：<span style="font-size:18px;color:#d97706;letter-spacing:2px">{{ random93Chase.today.top4.join('') }}</span>
+                <span style="font-size:11px;color:var(--ink2)">（得票 {{ random93Chase.today.top4_votes.join('/') }}）</span>
+              </div>
+              <div style="font-size:12px;color:var(--ink2)">
+                追空状态：<b :style="random93Chase.today.buying?'color:var(--ok)':'color:var(--ink2)'">{{ random93Chase.today.state_text }}</b>
+                <span v-if="random93Chase.today.buying" style="color:var(--ok);font-weight:700">（今天应买入）</span>
+                <span v-else style="color:#d97706">（今天不买）</span>
+              </div>
+            </div>
+            <div style="font-size:11px;color:var(--ink2);line-height:1.7;margin-bottom:10px">
+              规则：连续 <b>空 2 期</b> 后开始买，连买 <b>3 次</b>；买中 <b>即停</b>，<b>3 次全空</b> 也停；3 空停后须先出现一次 <b>中</b>、再连空 2 期才重新买。
+              <span style="color:var(--ink2)">盈亏口径：每期买前4肖号码、每号1元，命中赚 47−N、未中亏 N（N=前4肖号码数）。追空3次理论命中率约 70.4%（1−(2/3)³）。</span>
+            </div>
+            <!-- 汇总 -->
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:12px">
+              <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff">
+                <div style="font-size:11px;color:var(--ink2)">总轮数</div>
+                <div style="font-size:20px;font-weight:800">{{ random93Chase.total_rounds }}</div>
+              </div>
+              <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff">
+                <div style="font-size:11px;color:var(--ink2)">命中 / 命中率</div>
+                <div style="font-size:20px;font-weight:800" :style="random93Chase.hit_rate>=70?'color:var(--ok)':'color:var(--warn)'">{{ random93Chase.hits }} / {{ random93Chase.hit_rate }}%</div>
+              </div>
+              <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff">
+                <div style="font-size:11px;color:var(--ink2)">连中 / 连空</div>
+                <div style="font-size:20px;font-weight:800">{{ random93Chase.max_hit_streak }} / {{ random93Chase.max_miss_streak }}</div>
+              </div>
+              <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff">
+                <div style="font-size:11px;color:var(--ink2)">总盈亏</div>
+                <div style="font-size:20px;font-weight:800" :style="random93Chase.total_profit>=0?'color:var(--ok)':'color:var(--warn)'">{{ random93Chase.total_profit>=0?'+':'' }}{{ random93Chase.total_profit }}</div>
+              </div>
+            </div>
+
+            <!-- 按月表 -->
+            <div style="font-weight:700;font-size:12px;margin-bottom:6px">📅 按月（按中）走势</div>
+            <div class="table-scroll" style="max-height:300px;margin-bottom:12px">
+              <table class="data">
+                <thead><tr><th>月份</th><th>轮数</th><th>中</th><th>空</th><th>命中率</th><th>盈亏</th></tr></thead>
+                <tbody>
+                  <tr v-for="m in random93Chase.monthly" :key="m.month">
+                    <td style="font-family:Roboto Mono,monospace">{{ m.month }}</td>
+                    <td>{{ m.rounds }}</td>
+                    <td style="color:var(--ok);font-weight:700">{{ m.hits }}</td>
+                    <td style="color:var(--warn)">{{ m.misses }}</td>
+                    <td :style="m.hit_rate>=70?'color:var(--ok);font-weight:700':'color:var(--warn)'">{{ m.hit_rate }}%</td>
+                    <td :style="m.profit>=0?'color:var(--ok)':'color:var(--warn)'">{{ m.profit>=0?'+':'' }}{{ m.profit }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- 每轮明细（倒序） -->
+            <div style="font-weight:700;font-size:12px;margin-bottom:6px">📋 每轮买入明细（新→旧）</div>
+            <div class="table-scroll" style="max-height:380px">
+              <table class="data">
+                <thead><tr><th>触发日</th><th>买入明细（日期/中空）</th><th>结果</th><th>盈亏</th></tr></thead>
+                <tbody>
+                  <tr v-for="x in random93ChaseRounds" :key="x.trigger_date">
+                    <td style="font-family:Roboto Mono,monospace">{{ x.trigger_date.slice(5) }}</td>
+                    <td style="font-family:Roboto Mono,monospace;font-size:11px">
+                      <span v-for="(b,i) in x.buys" :key="b.date" :style="b.hit?'color:var(--ok);font-weight:700':'color:var(--warn)'">{{ i>0?' → ':'' }}{{ b.date.slice(5) }}{{ b.hit?'中':'空' }}</span>
+                    </td>
+                    <td :style="x.hit?'color:var(--ok);font-weight:700':'color:var(--warn)'">{{ x.hit?'✓中':'✗空' }}</td>
+                    <td :style="x.profit>=0?'color:var(--ok)':'color:var(--warn)'">{{ x.profit>=0?'+':'' }}{{ x.profit }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 停手规则（连续空超过3期停手，等中恢复） -->
+          <div v-if="random93Stop" style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+              <span style="font-weight:700;font-size:13px">🛑 停手规则 · 连空3期停手</span>
+              <button class="btn btn-sm" @click="loadRandom93Stop()" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
+            </div>
+            <div style="font-size:12px;color:var(--ink2);line-height:1.7;margin-bottom:10px">
+              规则：每期买前4肖，但<b>连续空达到 3 期 → 停手</b>，等出现一次<b>「中」</b>再恢复买。停手期不买、无盈亏。
+            </div>
+            <div v-if="random93Stop.today" :style="'border:1px solid ' + (random93Stop.today.stopped ? '#dc2626' : '#16a34a') + ';background:' + (random93Stop.today.stopped ? '#fef2f2' : '#f0fdf4') + ';border-radius:8px;padding:10px;margin-bottom:10px'">
+              <div style="font-weight:700;font-size:13px" :style="random93Stop.today.stopped?'color:#dc2626':'color:#16a34a'">
+                {{ random93Stop.today.date }}：{{ random93Stop.today.state_text }}
+                <span v-if="!random93Stop.today.stopped">（当前连空 {{ random93Stop.today.empty_streak }} 期）</span>
+              </div>
+              <div style="font-size:12px;color:var(--ink2);margin-top:2px">当天前4肖：<b>{{ random93Stop.today.top4.join('') }}</b></div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-bottom:12px">
+              <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff"><div style="font-size:11px;color:var(--ink2)">买入 / 停手（期）</div><div style="font-size:20px;font-weight:800">{{ random93Stop.summary.bought_periods }} <span style="font-size:12px;color:var(--ink2)">/ {{ random93Stop.summary.stopped_periods }}</span></div></div>
+              <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff"><div style="font-size:11px;color:var(--ink2)">停手次数</div><div style="font-size:20px;font-weight:800">{{ random93Stop.summary.stop_count }}</div></div>
+              <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff"><div style="font-size:11px;color:var(--ink2)">命中率（买入期）</div><div style="font-size:20px;font-weight:800" :style="random93Stop.summary.hit_rate>=random93Stop.summary.base_hit_rate?'color:var(--ok)':'color:var(--warn)'">{{ random93Stop.summary.hit_rate }}%</div></div>
+              <div style="border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff"><div style="font-size:11px;color:var(--ink2)">总盈亏（买入期）</div><div style="font-size:20px;font-weight:800" :style="random93Stop.summary.total_profit>=0?'color:var(--ok)':'color:var(--warn)'">{{ random93Stop.summary.total_profit>=0?'+':'' }}{{ random93Stop.summary.total_profit }}</div></div>
+            </div>
+            <div style="font-size:11px;color:var(--ink2);line-height:1.7;margin-bottom:10px">
+              对比基准（每期都买、不停手）：命中率 <b>{{ random93Stop.summary.base_hit_rate }}%</b>、总盈亏 <b>{{ random93Stop.summary.base_profit>=0?'+':'' }}{{ random93Stop.summary.base_profit }}</b>。停手规则{{ random93Stop.summary.total_profit>=random93Stop.summary.base_profit?'改善':'未改善' }}（随机基准下停手无稳定超额，仅供对照）。
+            </div>
+            <div class="table-scroll" style="max-height:360px">
+              <table class="data">
+                <thead><tr><th>日期</th><th>动作</th><th>开奖</th><th>结果</th><th>盈亏</th></tr></thead>
+                <tbody>
+                  <tr v-for="x in random93StopRecords" :key="x.date" :style="x.pending?'opacity:.55':''">
+                    <td style="font-family:Roboto Mono,monospace">{{ x.date.slice(5) }}</td>
+                    <td><span v-if="x.pending" style="color:var(--ink2)">{{ x.stopped?'待(停)':'待(买)' }}</span><span v-else :style="x.bought?'color:var(--ok);font-weight:700':'color:var(--warn);font-weight:700'">{{ x.bought?'买入':'停手' }}</span></td>
+                    <td><template v-if="x.pending">—</template><template v-else><b>{{ pad(x.open_num) }}</b><span style="color:var(--ink2)"> {{ x.open_zodiac }}</span></template></td>
+                    <td><span v-if="x.pending" style="color:var(--ink2)">待</span><span v-else-if="x.bought" :style="x.hit?'color:var(--ok);font-weight:700':'color:var(--warn)'">{{ x.hit?'✓中':'✗空' }}</span><span v-else style="color:var(--ink2)">{{ x.hit?'中(错过)':'空' }}</span></td>
+                    <td><template v-if="x.pending">—</template><template v-else-if="x.bought"><span :style="x.pnl>=0?'color:var(--ok)':'color:var(--warn)'">{{ x.pnl>=0?'+':'' }}{{ x.pnl }}</span></template><template v-else>—</template></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 最近一期 10 组随机明细 -->
+          <div v-if="random93Latest" style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="font-weight:700;font-size:13px;margin-bottom:6px">🎯 {{ random93Latest.pending ? '今天（待开）' : '最近一期' }}（{{ random93Latest.date }}）10 组随机9肖3</div>
+            <div style="font-size:12px;color:var(--ink2);margin-bottom:8px">
+              <template v-if="random93Latest.pending">待开 · 前4肖：<b>{{ random93Latest.top4_list.join('') }}</b>（当天需购买4肖）</template>
+              <template v-else>开奖 <b>{{ pad(random93Latest.open_num) }}</b> · {{ random93Latest.open_zodiac }} → <b :style="random93Latest.hit?'color:var(--ok)':'color:var(--warn)'">{{ random93Latest.hit?'✓ 中':'✗ 空' }}</b> · 前4肖：<b>{{ random93Latest.top4_list.join('') }}</b></template>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px">
+              <div v-for="g in random93LatestGroups" :key="g.idx" style="font-size:11px;color:var(--ink2);font-family:Roboto Mono,monospace">组{{ g.idx }}：<span v-for="z in g.zodiacs" :key="z" class="tag" :style="random93Latest.top4_list.includes(z)?'background:#f0fdf4;color:#166534;border:1px solid #86efac':'background:#f3efe5;color:var(--ink2);border:1px solid var(--line)'" style="font-size:11px;margin:1px;padding:1px 6px">{{ z }}</span></div>
+            </div>
+            <div style="font-size:11px;color:var(--ink2)">投票：<span v-for="vg in random93VoteGroups" :key="vg.votes" style="margin-right:6px"><b>{{ vg.votes }}票</b>{{ vg.zodiacs.join('') }}</span></div>
+          </div>
+
+          <!-- 逐期明细 -->
+          <div class="table-scroll" style="max-height:460px">
+            <table class="data">
+              <thead><tr><th>日期</th><th>开奖</th><th>前4肖</th><th>票数</th><th>判定</th></tr></thead>
+              <tbody>
+                <tr v-for="r in random93Records" :key="r.date">
+                  <td style="font-family:Roboto Mono,monospace">{{ r.date.slice(5) }}</td>
+                  <td><template v-if="r.pending"><span style="color:var(--ink2)">待开</span></template><template v-else><b>{{ pad(r.open_num) }}</b><span style="color:var(--ink2)"> {{ r.open_zodiac }}</span></template></td>
+                  <td><b>{{ r.top4_list.join('') }}</b></td>
+                  <td style="font-family:Roboto Mono,monospace">{{ r.top4_votes_list.join('/') }}</td>
+                  <td><span v-if="r.pending" style="color:var(--ink2)">待开</span><span v-else :style="r.hit?'color:var(--ok);font-weight:700':'color:var(--warn)'">{{ r.hit?'✓中':'✗空' }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 4:3:2:1 下单记录（top1~top4 四层） -->
+          <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fbfaf6">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+              <span style="font-weight:700;font-size:13px">🎲 4:3:2:1 下单记录（Top1~Top4肖）</span>
+              <span style="background:#fff3cd;color:#8a6d00;border:1px solid #ffe08a;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600">📋 主表=每期都买（不应用停手）· 下方含 🛑 停手版对照</span>
+              <span v-if="random93ComboTrack" style="font-size:12px;color:var(--ink2)">自 {{ random93ComboTrack.start_date }} 起 · 赔率 {{ random93ComboTrack.odds }} · 按基础 10 元</span>
+              <button class="btn btn-sm" @click="copyRandom93ComboChip()" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600">📋 一键复制下单筹码</button>
+              <button class="btn btn-sm" @click="loadRandom93ComboTrack()" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
+            </div>
+            <div v-if="random93ComboTrack && random93ComboTrack.summary" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">已开 <b>{{ random93ComboTrack.summary.total_periods }}</b> 期</span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">命中 <b style="color:#1e40af;font-size:14px">{{ random93ComboTrack.summary.hits }}</b>（Top1{{ random93ComboTrack.summary.top1_hits }}·Top2{{ random93ComboTrack.summary.top2_hits }}·Top3{{ random93ComboTrack.summary.top3_hits }}·Top4{{ random93ComboTrack.summary.top4_hits }}）</span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">命中率 <b style="color:#1e40af;font-size:14px">{{ random93ComboTrack.summary.hit_rate }}%</b></span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">总投入 <b>{{ random93ComboTrack.summary.total_cost }}</b></span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">总盈亏 <b :style="random93ComboTrack.summary.total_profit>=0?'color:#1e40af;font-size:14px':'color:#dc2626;font-size:14px'">{{ random93ComboTrack.summary.total_profit>=0?'+':'' }}{{ random93ComboTrack.summary.total_profit }}</b></span>
+              <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">ROI <b :style="random93ComboTrack.summary.roi>=0?'color:#1e40af;font-size:14px':'color:#dc2626;font-size:14px'">{{ random93ComboTrack.summary.roi>=0?'+':'' }}{{ random93ComboTrack.summary.roi }}%</b></span>
+            </div>
+            <div v-if="random93ComboTrackRows.length" class="table-scroll" style="max-height:520px">
+              <table style="border-collapse:collapse;font-size:11px;width:100%">
+                <thead>
+                  <tr style="background:#f6f3ec">
+                    <th style="position:sticky;left:0;background:#f6f3ec;text-align:left;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">日期</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">Top1 · 各{{ (random93ComboTrackRows[0] && random93ComboTrackRows[0].top1.amount) || 40 }}</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">Top2 · 各{{ (random93ComboTrackRows[0] && random93ComboTrackRows[0].top2.amount) || 30 }}</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">Top3 · 各{{ (random93ComboTrackRows[0] && random93ComboTrackRows[0].top3.amount) || 20 }}</th>
+                    <th style="text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)">Top4 · 各{{ (random93ComboTrackRows[0] && random93ComboTrackRows[0].top4.amount) || 10 }}</th>
+                    <th style="text-align:center;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">开奖</th>
+                    <th style="text-align:center;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">结果</th>
+                    <th style="text-align:right;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">盈亏</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in random93ComboTrackRows" :key="r.date" :style="r.pending?'opacity:.55':''">
+                    <td style="position:sticky;left:0;background:#fbfaf6;padding:4px 8px;border-bottom:1px solid #f0ede6;font-family:Roboto Mono,monospace;white-space:nowrap">{{ r.date.slice(5) }}</td>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:160px">
+                      <div style="color:#dc2626;font-weight:700">{{ r.top1.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.top1.numsText }}</div>
+                    </td>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:160px">
+                      <div style="color:#b45309;font-weight:700">{{ r.top2.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.top2.numsText }}</div>
+                    </td>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:160px">
+                      <div style="color:#1e40af;font-weight:700">{{ r.top3.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.top3.numsText }}</div>
+                    </td>
+                    <td style="padding:4px 8px;border-bottom:1px solid #f0ede6;max-width:160px">
+                      <div style="color:#6b7280;font-weight:700">{{ r.top4.zodiacs }}</div>
+                      <div style="font-size:10px;color:#9ca3af;word-break:break-all">{{ r.top4.numsText }}</div>
+                    </td>
+                    <td style="text-align:center;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap" :style="r.pending?'color:#b45309':'color:var(--ink)'">{{ r.pending ? '待开' : (r.open_num ? pad(r.open_num) + ' · ' + r.open_zodiac : '—') }}</td>
+                    <td style="text-align:center;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap">
+                      <span v-if="r.pending" style="background:#fbbf24;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">待</span>
+                      <span v-else-if="r.hit_layer" style="background:#16a34a;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">中·{{ r.hit_layer }}</span>
+                      <span v-else style="background:#dc2626;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">空</span>
+                    </td>
+                    <td style="text-align:right;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap;font-family:Roboto Mono,monospace" :style="r.pending?'color:#9ca3af':(r.profit>=0?'color:#16a34a;font-weight:700':'color:#dc2626;font-weight:700')">{{ r.pending ? '—' : (r.profit>=0?'+':'') + r.profit }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div v-else-if="!random93ComboTrack" style="font-size:12px;color:#b8b0a0">加载中…</div>
+            <div v-if="random93ComboStop && random93ComboStop.summary" style="border-top:1px dashed var(--line);margin-top:12px;padding-top:10px">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+                <span style="font-weight:700;font-size:13px">🛑 停手版（连空≥3期停手 · 等中恢复）</span>
+                <button class="btn btn-sm" @click="loadRandom93ComboStop()" style="padding:4px 10px;font-size:12px">🔄 刷新</button>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+                <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">总期数 <b>{{ random93ComboStop.summary.total_periods }}</b></span>
+                <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">买入 <b>{{ random93ComboStop.summary.bought_periods }}</b> 期</span>
+                <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">停手 <b>{{ random93ComboStop.summary.stopped_periods }}</b> 期</span>
+                <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">停手 <b>{{ random93ComboStop.summary.stop_count }}</b> 次</span>
+                <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">命中率 <b style="color:#1e40af;font-size:14px">{{ random93ComboStop.summary.hit_rate }}%</b> vs 基准 {{ random93ComboStop.summary.base_hit_rate }}%</span>
+                <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">总盈亏 <b :style="random93ComboStop.summary.total_profit>=0?'color:#1e40af;font-size:14px':'color:#dc2626;font-size:14px'">{{ random93ComboStop.summary.total_profit>=0?'+':'' }}{{ random93ComboStop.summary.total_profit }}</b> vs 基准 <b :style="random93ComboStop.summary.base_total_profit>=0?'color:#1e40af':'color:#dc2626'">{{ random93ComboStop.summary.base_total_profit>=0?'+':'' }}{{ random93ComboStop.summary.base_total_profit }}</b></span>
+                <span style="background:#f6f3ec;border-radius:6px;padding:5px 10px;font-size:12px">ROI <b :style="random93ComboStop.summary.roi>=0?'color:#1e40af;font-size:14px':'color:#dc2626;font-size:14px'">{{ random93ComboStop.summary.roi>=0?'+':'' }}{{ random93ComboStop.summary.roi }}%</b> vs 基准 <b :style="random93ComboStop.summary.base_roi>=0?'color:#1e40af':'color:#dc2626'">{{ random93ComboStop.summary.base_roi>=0?'+':'' }}{{ random93ComboStop.summary.base_roi }}%</b></span>
+              </div>
+              <div v-if="random93ComboStopRows.length" class="table-scroll" style="max-height:420px">
+                <table style="border-collapse:collapse;font-size:11px;width:100%">
+                  <thead>
+                    <tr style="background:#f6f3ec">
+                      <th style="position:sticky;left:0;background:#f6f3ec;text-align:left;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">日期</th>
+                      <th style="text-align:center;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">开奖</th>
+                      <th style="text-align:center;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">结果</th>
+                      <th style="text-align:center;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">状态</th>
+                      <th style="text-align:right;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap">盈亏</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="r in random93ComboStopRows" :key="r.date" :style="r.pending?'opacity:.55':(r.bought===false?'opacity:.45':'')">
+                      <td style="position:sticky;left:0;background:#fbfaf6;padding:4px 8px;border-bottom:1px solid #f0ede6;font-family:Roboto Mono,monospace;white-space:nowrap">{{ r.date.slice(5) }}</td>
+                      <td style="text-align:center;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap">{{ r.pending ? '待开' : (r.open_num ? pad(r.open_num) + ' · ' + r.open_zodiac : '—') }}</td>
+                      <td style="text-align:center;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap">
+                        <span v-if="r.pending" style="background:#fbbf24;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">待</span>
+                        <span v-else-if="r.hit_layer" style="background:#16a34a;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">中·{{ r.hit_layer }}</span>
+                        <span v-else style="background:#dc2626;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">空</span>
+                      </td>
+                      <td style="text-align:center;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap">
+                        <span v-if="r.pending" style="color:#b45309;font-size:10px">{{ r.bought ? '待买' : '停手中' }}</span>
+                        <span v-else-if="r.bought===false" style="background:#9ca3af;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">停手</span>
+                        <span v-else style="background:#1e40af;color:#fff;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700">买入</span>
+                      </td>
+                      <td style="text-align:right;padding:4px 8px;border-bottom:1px solid #f0ede6;white-space:nowrap;font-family:Roboto Mono,monospace" :style="r.pending?'color:#9ca3af':(r.profit===null||r.profit===undefined?'color:#9ca3af':(r.profit>=0?'color:#16a34a;font-weight:700':'color:#dc2626;font-weight:700'))">{{ r.pending ? '—' : (r.profit===null||r.profit===undefined ? '停手' : (r.profit>=0?'+':'') + r.profit) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div style="font-size:11px;color:var(--ink2);margin-top:6px">盈亏口径：命中 = 赔率 {{ (random93ComboTrack && random93ComboTrack.odds) || 47 }} × 命中号金额 − 总投入；未中 = −总投入。Top1肖=得票第1(×4) · Top2肖=得票第2(×3) · Top3肖=得票第3(×2) · Top4肖=得票第4(×1)。</div>
+          </div>
+        </div>
+        <div class="modal-mask" v-if="random93Loading" style="z-index:200">
+          <div class="modal" style="max-width:240px;text-align:center;padding:32px 24px">
+            <div class="spinner" style="width:36px;height:36px;border-width:3px;border-color:rgba(30,58,95,.2);border-top-color:#1e3a5f;margin:0 auto 14px"></div>
+            <div style="font-size:14px;color:#1e3a5f;font-weight:600">加载中…</div>
+          </div>
+        </div>
+      </template>
+
+
       <template v-if="cur==='/hittrend'">
         <div class="topbar"><h2>命中走势 · 按月对比</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
         <div class="card" style="margin-bottom:12px">
@@ -6852,6 +7180,7 @@ createApp({
       else if (cur.value === '/jiuxiao') loadJiuxiao();
       else if (cur.value === '/random9') loadRandom9();
       else if (cur.value === '/random9-2') loadRandom92();
+      else if (cur.value === '/random9-3') loadRandom93();
       else if (cur.value === '/sizu') loadSizu();
       else if (cur.value === '/hittrend') loadHitTrend();
       else if (cur.value === '/numtrack') loadNumTrack();
@@ -8380,6 +8709,164 @@ createApp({
       finally { random92AiLoading.value = false; }
     }
 
+    // ====== 随机9肖3（每天10组随机9肖3 → 投票 → 前4肖判中/空，随机基准对照）======
+    const random93 = ref({ records: [], summary: {}, monthly: [], total_periods: 0, start_date: '', end_date: '' });
+    const random93Loading = ref(false);
+    async function loadRandom93() {
+      random93Loading.value = true;
+      try {
+        random93.value = await api('GET', '/api/random9-3/overview');
+      } catch (e) {
+        random93.value = { records: [], summary: {}, monthly: [], total_periods: 0, start_date: '', end_date: '' };
+      }
+      try {
+        random93Chase.value = await api('GET', '/api/random9-3/chase');
+      } catch (e) {
+        random93Chase.value = { total_rounds: 0, hits: 0, misses: 0, hit_rate: 0, max_hit_streak: 0, max_miss_streak: 0, total_profit: 0, rounds: [], monthly: [] };
+      }
+      await loadRandom93ComboTrack();
+      await loadRandom93ComboStop();
+      await loadRandom93Stop();
+      random93Loading.value = false;
+    }
+    const random93Stop = ref(null);
+    async function loadRandom93Stop() {
+      try {
+        random93Stop.value = await api('GET', '/api/random9-3/stop');
+      } catch (e) {
+        random93Stop.value = null;
+      }
+    }
+    const random93StopRecords = computed(() => {
+      const t = random93Stop.value;
+      if (!t || !t.records) return [];
+      return [...t.records].reverse();
+    });
+    const random93ComboTrack = ref(null);
+    async function loadRandom93ComboTrack() {
+      try {
+        random93ComboTrack.value = await api('GET', '/api/random9-3/combo/track?base=10');
+      } catch (e) {
+        random93ComboTrack.value = null;
+      }
+    }
+    const random93ComboTrackRows = computed(() => {
+      const t = random93ComboTrack.value;
+      if (!t || !t.records) return [];
+      const fmt = (L) => {
+        L = L || {};
+        return { name: L.name || '—', zodiacs: L.zodiacs || '—', numsText: (L.nums || []).map(n => pad(n)).join('.') || '—', amount: L.amount || 0, weight: L.weight || 0 };
+      };
+      return [...t.records].reverse().map(r => ({
+        date: r.date,
+        open_num: r.open_num, open_zodiac: r.open_zodiac,
+        pending: r.pending, hit_layer: r.hit_layer, profit: r.profit, total_cost: r.total_cost,
+        top1: fmt((r.layers || []).find(L => L.name === 'Top1肖')),
+        top2: fmt((r.layers || []).find(L => L.name === 'Top2肖')),
+        top3: fmt((r.layers || []).find(L => L.name === 'Top3肖')),
+        top4: fmt((r.layers || []).find(L => L.name === 'Top4肖')),
+      }));
+    });
+    const random93ComboStop = ref(null);
+    async function loadRandom93ComboStop() {
+      try {
+        random93ComboStop.value = await api('GET', '/api/random9-3/combo/track-stop?base=10');
+      } catch (e) {
+        random93ComboStop.value = null;
+      }
+    }
+    const random93ComboStopRows = computed(() => {
+      const t = random93ComboStop.value;
+      if (!t || !t.records) return [];
+      const fmt = (L) => {
+        L = L || {};
+        return { name: L.name || '—', zodiacs: L.zodiacs || '—', numsText: (L.nums || []).map(n => pad(n)).join('.') || '—', amount: L.amount || 0, weight: L.weight || 0 };
+      };
+      return [...t.records].reverse().map(r => ({
+        date: r.date,
+        open_num: r.open_num, open_zodiac: r.open_zodiac,
+        pending: r.pending, hit_layer: r.hit_layer, profit: r.profit, total_cost: r.total_cost,
+        bought: r.bought, stopped: r.stopped, empty_streak: r.empty_streak,
+        top1: fmt((r.layers || []).find(L => L.name === 'Top1肖')),
+        top2: fmt((r.layers || []).find(L => L.name === 'Top2肖')),
+        top3: fmt((r.layers || []).find(L => L.name === 'Top3肖')),
+        top4: fmt((r.layers || []).find(L => L.name === 'Top4肖')),
+      }));
+    });
+    // 一键复制下单筹码：取最新一期（records 末条，含待开期）四层号码+金额
+    const random93ComboChipText = computed(() => {
+      const t = random93ComboTrack.value;
+      if (!t || !t.records || !t.records.length) return '';
+      const latest = t.records[t.records.length - 1];
+      const layers = latest.layers || [];
+      const lines = layers.map(L => `${(L.nums || []).map(n => pad(n)).join('.')}各${L.amount}`);
+      if (latest.total_cost) lines.push(`合计${latest.total_cost}元`);
+      return lines.join('\n');
+    });
+    function copyRandom93ComboChip() {
+      copyText(random93ComboChipText.value, '随机9肖3 4:3:2:1下单筹码');
+    }
+    const random93Chase = ref({ total_rounds: 0, hits: 0, misses: 0, hit_rate: 0, max_hit_streak: 0, max_miss_streak: 0, total_profit: 0, rounds: [], monthly: [] });
+    const random93ChaseRounds = computed(() => [...(random93Chase.value.rounds || [])].reverse());
+    const random93Records = computed(() => [...(random93.value.records || [])].reverse());
+    const random93Latest = computed(() => {
+      const recs = random93.value.records || [];
+      return recs.length ? recs[recs.length - 1] : null;
+    });
+    const random93LatestGroups = computed(() => {
+      const r = random93Latest.value;
+      if (!r || !r.groups) return [];
+      return r.groups.map((g, i) => ({ idx: i + 1, zodiacs: g }));
+    });
+    const random93VoteGroups = computed(() => {
+      const r = random93Latest.value;
+      if (!r || !r.votes) return [];
+      const byVotes = {};
+      for (const [z, v] of Object.entries(r.votes)) {
+        if (!v || v <= 0) continue;
+        (byVotes[v] = byVotes[v] || []).push(z);
+      }
+      return Object.keys(byVotes).map(Number).sort((a, b) => b - a).map(v => ({ votes: v, zodiacs: byVotes[v] }));
+    });
+    const random93AiStrategy = ref('top4');
+    const random93Ai = ref('');
+    const random93AiLoading = ref(false);
+    const random93AiError = ref('');
+    const random93ColorSeq = computed(() => {
+      const recs = random93.value.records || [];
+      const st = random93AiStrategy.value;
+      const n = st === 'top1' ? 1 : st === 'top2' ? 2 : st === 'top3' ? 3 : 4;
+      return recs.map(r => {
+        if (r.pending) return { date: r.date, open: null, open_num: null, top1: r.top1, top1_votes: r.top1_votes, top4_list: r.top4_list, hit: null };
+        const picks = [r.top1, r.top2, r.top3, r.top4].slice(0, n);
+        return { date: r.date, open: r.open_zodiac, open_num: r.open_num, top1: r.top1, top1_votes: r.top1_votes, top4_list: r.top4_list, hit: picks.includes(r.open_zodiac) };
+      });
+    });
+    const random93ColorByMonth = computed(() => {
+      const groups = [];
+      let cur = null;
+      for (const s of random93ColorSeq.value) {
+        const month = s.date.slice(0, 7);
+        if (!cur || cur.month !== month) {
+          cur = { month, items: [] };
+          groups.push(cur);
+        }
+        cur.items.push(s);
+      }
+      return groups;
+    });
+    async function runRandom93Ai() {
+      random93AiLoading.value = true;
+      random93AiError.value = '';
+      random93Ai.value = '';
+      try {
+        const d = await api('GET', '/api/random9-3/aiAnalysis?strategy=' + random93AiStrategy.value);
+        if (d.ok) random93Ai.value = d.analysis;
+        else random93AiError.value = d.error || '演算失败';
+      } catch (e) { random93AiError.value = '演算失败：' + (e.message || e); }
+      finally { random93AiLoading.value = false; }
+    }
+
     // ====== 号码跟踪（4家28栏目 N×5 叠加）======
     const numTrack = ref({ summary: null, n_dist: [], monthly: [], daily: [], bet: 5 });
     const numTrackLoading = ref(false);
@@ -8988,7 +9475,7 @@ createApp({
       dash, recs, recPage, recTotal, recTotalPages, recPageSize, recFilter, selectedIds, allSelected,
       cycles, histories, dimStats, st, coreSummary, otherSummary, warnOffset, users, roles, menus_all, selRoleId, selRoleMenus,
       dimTab, dimDict, dimCur, curDim, loadDimDict, tagRankStyle, copyTagNumbers,
-      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, realOrder, realOrderFrom, realOrderTo, realOrderType, orderTypeLabel, loadRealOrder, setRealOrderRange, realOrderRegen, realOrderRegenLoading, realOrderDaily, realOrderRisk, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, tailHitStrategy, tailHitSeq, tailHitByMonth, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, zodiacHitStrategy, zodiacHitSeq, zodiacHitByMonth, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, soData, soLoading, soCards, loadSizeOddeven, soRecords, jiuxiaoSource, loadJiuxiao, loadJiuxiaoPlans, jiuxiaoPlans, jiuxiaoPlansLoading, jiuxiaoPlansMeta, jiuxiaoPlanBest, jiuxiaoPlanTier, jiuxiaoCombo, jiuxiaoComboBase, loadJiuxiaoCombo, jiuxiaoComboLayers, jiuxiaoComboTotal, jiuxiaoComboText, copyJiuxiaoCombo, copyJiuxiaoComboTotal, jiuxiaoComboTrack, loadJiuxiaoComboTrack, jiuxiaoComboTrackRows, jiuxiaoComboStop, loadJiuxiaoComboStop, jiuxiaoComboStopRows, myPnl, myPnlDate, myPnlVal, myPnlNote, myPnlSaving, loadMyPnl, saveMyPnl, deleteMyPnl, myPnlToday, myPnlTodayResult, fillTodayPnl, loadHitTrend, jiuxiaoLoading, jiuxiaoQueryDate, jiuxiaoQueryRec, jiuxiaoQueryGroups, jiuxiaoSourceRecords, copyJiuxiaoGroup, copyJiuxiaoGroupNums, jiuxiaoTlKey, jiuxiaoTlView, jiuxiaoTlData, jiuxiaoTlConclusion, jiuxiaoAiStrategy, jiuxiaoAi, jiuxiaoAiLoading, jiuxiaoAiError, jiuxiaoColorSeq, jiuxiaoColorByMonth, jiuxiaoMatrix, hitTrendCompare, runJiuxiaoAi, random9, loadRandom9, random9Loading, random9Chase, random9ChaseRounds, random9ComboTrack, loadRandom9ComboTrack, random9ComboTrackRows, random9ComboStop, loadRandom9ComboStop, random9ComboStopRows, random9ComboChipText, copyRandom9ComboChip, random9Records, random9Latest, random9LatestGroups, random9VoteGroups, random9AiStrategy, random9Ai, random9AiLoading, random9AiError, random9ColorSeq, random9ColorByMonth, runRandom9Ai, random92, loadRandom92, random92Loading, random92Chase, random92ChaseRounds, random92ComboTrack, loadRandom92ComboTrack, random92ComboTrackRows, random92ComboStop, loadRandom92ComboStop, random92ComboStopRows, random92ComboChipText, copyRandom92ComboChip, random92Records, random92Latest, random92LatestGroups, random92VoteGroups, random92AiStrategy, random92Ai, random92AiLoading, random92AiError, random92ColorSeq, random92ColorByMonth, runRandom92Ai, random9Stop, loadRandom9Stop, random9StopRecords, random92Stop, loadRandom92Stop, random92StopRecords, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuHitStrategy, sizuHitSeq, sizuHitByMonth, sizuLatest, sizuRecordsReversed, sizuGapDist, sizuChase, sizuChaseIncr, sizuCompare, sizuChaseTab, sizuChaseView, sizuCmp, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
+      suggestVotes, suggestSignals, suggestMax, suggestThreshold, suggestDate, backtestMonths, backtestStart, suggestOptions, suggestKeep, suggestDrop, suggestKeepText, suggestDropText, loadSuggest, loadBacktest, bucketOf, copySuggestKeep, copySuggestDrop, orderTrack, loadOrderTrack, orderTrackLt4, loadOrderTrackLt4, orderTrackEq2, loadOrderTrackEq2, orderTrackClose, loadOrderTrackClose, orderBetRatio, orderOffset, orderScheme, orderBaseBet,      algoTrack, loadAlgoTrack, refreshAlgoTrack, posdimAlgo, strategyScan, loadStrategyScan, loadTrackTab, strategyOrders, schemeCards, schemeCardRow, schemeCardN, schemeCardPicks, loadStrategyOrders, placeStrategyOrder, copyStrategyPicks,      ruleScheme, ruleOffset, ruleRecords, ruleMonths, loadRuleRecords, dimReport, loadDimReport, barWidth, engine, loadEngine, signalWarning, signalPending, signalOffset, showLogicDoc, loadSignals, copySignal,      highTrack, loadHighTrack, highTrackOffset, htScheme, htSchemeData, htMonths, dimAssess, dimForward, fwdOf, promoteDim, demoteDim, coreSignals, coreUnion, copyCore, tailTrack, tailSource, tailLoading, tailView, tailGroups, tailGuideStyle, loadTailTrack, tailTrackSmart, tailSmartView, tailSmartGroups, tailSmartStateStyle, numTrack, loadNumTrack, numTrackLoading, numTrackDaily, numTrackQueryDate, loadNumTrackDaily, numTrackIncompleteOpen, numTrackEmptyFields, copyNumTrackGroup, numTrackChipOpen, openNumTrackChip, copyNumTrackChips, frontbackOrder, frontbackFrom, frontbackTo, loadFrontbackOrder, frontbackAi, frontbackAiLoading, frontbackAiError, runFrontbackAi, setFrontbackRange, reverseChipOrder, reverseChipFrom, reverseChipTo, loadReverseChipOrder, realOrder, realOrderFrom, realOrderTo, realOrderType, orderTypeLabel, loadRealOrder, setRealOrderRange, realOrderRegen, realOrderRegenLoading, realOrderDaily, realOrderRisk, tailQueryDate, tailQueryRec, tailQueryGroups, tailSourceRecords, tailHitStrategy, tailHitSeq, tailHitByMonth, copyTailGroup, tailTlKey, tailTlView, tailTlData, tailTlConclusion, zodiacSource, loadZodiacSource, zodiacLoading, zodiacQueryDate, zodiacQueryRec, zodiacQueryGroups, zodiacSourceRecords, zodiacHitStrategy, zodiacHitSeq, zodiacHitByMonth, copyZodiacGroup, zodiacTlKey, zodiacTlView, zodiacTlData, zodiacTlConclusion, soData, soLoading, soCards, loadSizeOddeven, soRecords, jiuxiaoSource, loadJiuxiao, loadJiuxiaoPlans, jiuxiaoPlans, jiuxiaoPlansLoading, jiuxiaoPlansMeta, jiuxiaoPlanBest, jiuxiaoPlanTier, jiuxiaoCombo, jiuxiaoComboBase, loadJiuxiaoCombo, jiuxiaoComboLayers, jiuxiaoComboTotal, jiuxiaoComboText, copyJiuxiaoCombo, copyJiuxiaoComboTotal, jiuxiaoComboTrack, loadJiuxiaoComboTrack, jiuxiaoComboTrackRows, jiuxiaoComboStop, loadJiuxiaoComboStop, jiuxiaoComboStopRows, myPnl, myPnlDate, myPnlVal, myPnlNote, myPnlSaving, loadMyPnl, saveMyPnl, deleteMyPnl, myPnlToday, myPnlTodayResult, fillTodayPnl, loadHitTrend, jiuxiaoLoading, jiuxiaoQueryDate, jiuxiaoQueryRec, jiuxiaoQueryGroups, jiuxiaoSourceRecords, copyJiuxiaoGroup, copyJiuxiaoGroupNums, jiuxiaoTlKey, jiuxiaoTlView, jiuxiaoTlData, jiuxiaoTlConclusion, jiuxiaoAiStrategy, jiuxiaoAi, jiuxiaoAiLoading, jiuxiaoAiError, jiuxiaoColorSeq, jiuxiaoColorByMonth, jiuxiaoMatrix, hitTrendCompare, runJiuxiaoAi, random9, loadRandom9, random9Loading, random9Chase, random9ChaseRounds, random9ComboTrack, loadRandom9ComboTrack, random9ComboTrackRows, random9ComboStop, loadRandom9ComboStop, random9ComboStopRows, random9ComboChipText, copyRandom9ComboChip, random9Records, random9Latest, random9LatestGroups, random9VoteGroups, random9AiStrategy, random9Ai, random9AiLoading, random9AiError, random9ColorSeq, random9ColorByMonth, runRandom9Ai, random92, loadRandom92, random92Loading, random92Chase, random92ChaseRounds, random92ComboTrack, loadRandom92ComboTrack, random92ComboTrackRows, random92ComboStop, loadRandom92ComboStop, random92ComboStopRows, random92ComboChipText, copyRandom92ComboChip, random92Records, random92Latest, random92LatestGroups, random92VoteGroups, random92AiStrategy, random92Ai, random92AiLoading, random92AiError, random92ColorSeq, random92ColorByMonth, runRandom92Ai, random9Stop, loadRandom9Stop, random9StopRecords, random92Stop, loadRandom92Stop, random92StopRecords, random93, loadRandom93, random93Loading, random93Chase, random93ChaseRounds, random93ComboTrack, loadRandom93ComboTrack, random93ComboTrackRows, random93ComboStop, loadRandom93ComboStop, random93ComboStopRows, random93ComboChipText, copyRandom93ComboChip, random93Records, random93Latest, random93LatestGroups, random93VoteGroups, random93AiStrategy, random93Ai, random93AiLoading, random93AiError, random93ColorSeq, random93ColorByMonth, runRandom93Ai, random93Stop, loadRandom93Stop, random93StopRecords, zodiacTop1Forward, loadZodiacTop1Forward, zodiacDecision, loadZodiacDecision, zodiacBuyPlan, loadZodiacBuyPlan, zodiacChipGroups, copyZodiacGroup, zodiacOrder, loadZodiacOrder, zodiacOrderFull, loadZodiacOrderFull, zodiacBpOrder, zodiacBpOpen, loadZodiacBpOrder, zodiacBpCurrent, setZodiacBpPlan, zodiacBpChipGroups, copyZodiacBpGroup, zodiacBpStats, zodiacBpAi, zodiacBpAiLoading, zodiacBpAiError, runZodiacBpAi, loadZodiacBpStats, sizu, sizuLoading, sizuOpen, loadSizu, sizuHitStrategy, sizuHitSeq, sizuHitByMonth, sizuLatest, sizuRecordsReversed, sizuGapDist, sizuChase, sizuChaseIncr, sizuCompare, sizuChaseTab, sizuChaseView, sizuCmp, sizuVoteGroups, sizuChipGroups, sizuCurrent, sizuCurrentDetail, toggleSizuPlan, mathPlanKeys, mathPlanKey, mathPlanCurrent, mathPlanDetail, setMathPlan, mathPlanName, mathPlanKelly, sizuOrder, sizuOrderOpen, loadSizuOrder, sizuCurrentOrder, setSizuOrderPlan, copySizuGroup, sizuStats, sizuAi, sizuAiLoading, sizuAiError, runSizuAi, loadSizuStats,
       schemeList, schemeFilter, schemeFilters, schemeScanning, schemeScanMsg, schemeTotal, loadSchemeList, runSchemeScan, runSchemeForward, schemeStatusText, schemeStatusStyle, overfitText, overfitStyle,
       picksList, picksDate, schemeDetailOpen, schemeDetailName, schemeDetailList, schemeDetailLoading, loadSchemePicks, fmtPicks, recentSeqStr, copySchemePicks, copyAllPicks, toggleSchemeDetail,
       featuredList, filteredPicks, showOnlyPicks, schemeDetailSummary, copyFeatured, paperTrade, loadPaperTrade, consensus, loadConsensus, copyConsensus, rolling, loadRolling, showRolling, generalize, loadGeneralize, showGeneralize,

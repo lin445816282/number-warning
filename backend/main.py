@@ -5446,6 +5446,7 @@ RANDOM9_GROUPS = 10    # 每天随机组数
 RANDOM9_PICK = 9       # 每组随机选 9 肖
 RANDOM9_TOP = 4        # 取前 4 肖判断中/空
 RANDOM9_2_SALT = 1000003  # 随机9肖2 的种子扰动（与随机9肖的 17 不同，产生另一套组1~组10）
+RANDOM9_3_SALT = 2000003  # 随机9肖3 的种子扰动（第三套组1~组10，与前两套都不同）
 
 
 def _random9_groups(date_str, salt=0):
@@ -6082,6 +6083,60 @@ def random9_2_stop(user=Header(None, alias="authorization")):
     """随机9肖2 · 停手规则（连续空3期停手，等中恢复）。"""
     require_user(user)
     return _compute_random9_stop(salt=RANDOM9_2_SALT)
+
+
+# ── 随机9肖3（第三套组1~组10：salt 扰动不同，功能与随机9肖完全一致）──
+@app.get("/api/random9-3/overview")
+def random9_3_overview(user=Header(None, alias="authorization")):
+    """随机9肖3 投票总览（第三套组序列，与随机9肖/随机9肖2 组1~组10都不同）。"""
+    require_user(user)
+    return _compute_random9_vote(salt=RANDOM9_3_SALT)
+
+
+@app.get("/api/random9-3/chase")
+def random9_3_chase(user=Header(None, alias="authorization")):
+    """随机9肖3 · 追空买入策略（第三套组序列）。"""
+    require_user(user)
+    return _compute_random9_chase(salt=RANDOM9_3_SALT)
+
+
+@app.get("/api/random9-3/aiAnalysis")
+def random9_3_ai(strategy: str = "top4", user=Header(None, alias="authorization")):
+    """随机9肖3 命中色卡走势 AI 演算（按钮触发）。"""
+    require_user(user)
+    try:
+        return _random9_ai_analysis(strategy, salt=RANDOM9_3_SALT)
+    except Exception as e:
+        return {"ok": False, "error": f"AI 演算失败：{e}"}
+
+
+@app.get("/api/random9-3/combo/track")
+def random9_3_combo_track(base: int = 10, user=Header(None, alias="authorization")):
+    """随机9肖3 · 4:3:2:1 下单记录（top1~top4 四层，逐期跟踪）。"""
+    require_user(user)
+    try:
+        base = int(base) if base and int(base) > 0 else 10
+    except Exception:
+        base = 10
+    return _random9_combo_track(base=base, salt=RANDOM9_3_SALT)
+
+
+@app.get("/api/random9-3/combo/track-stop")
+def random9_3_combo_track_stop(base: int = 10, user=Header(None, alias="authorization")):
+    """随机9肖3 · 4:3:2:1 下单记录 · 停手版（连空≥3期停手，等中恢复）。"""
+    require_user(user)
+    try:
+        base = int(base) if base and int(base) > 0 else 10
+    except Exception:
+        base = 10
+    return _random9_combo_track(base=base, salt=RANDOM9_3_SALT, stop_enabled=True)
+
+
+@app.get("/api/random9-3/stop")
+def random9_3_stop(user=Header(None, alias="authorization")):
+    """随机9肖3 · 停手规则（连续空3期停手，等中恢复）。"""
+    require_user(user)
+    return _compute_random9_stop(salt=RANDOM9_3_SALT)
 
 
 # ── 四组汇（好运八一~八四 4 来源 → 号码投票 → 全方案扫描 → 按盈利降序）──
