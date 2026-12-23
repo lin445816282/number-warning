@@ -11,6 +11,7 @@ import sqlite3
 import time
 import random
 import urllib.request
+import threading
 from datetime import datetime, date, timedelta
 from typing import Optional
 
@@ -1142,6 +1143,7 @@ def match_by_knowledge(body: dict, authorization=Header(None)):
     # 单条匹配后重建统计表+预警（间隔期数口径），避免预警丢失
     rebuild_rank_max()
     rebuild_signal_track()
+    _trigger_auto_observe_async()  # 开奖数据更新 → 唤醒自主观察（幂等，数据没变自动跳过）
     return {"ok": True}
 
 @app.post("/api/number/batchMatch")
@@ -1168,6 +1170,7 @@ def batch_match(body: dict, authorization=Header(None)):
     rebuild_signal_track()
     # 匹配完成后，自动结算+生成「演算跟踪」的下一期选号（try 静默，不阻塞匹配主流程）
     _algo_track_settle_and_generate()
+    _trigger_auto_observe_async()  # 开奖数据更新 → 唤醒自主观察（幂等，数据没变自动跳过）
     return {"ok": True, "success": ok_cnt, "fail": fail_cnt, "errors": errors}
 
 # ============================================================
@@ -5725,6 +5728,179 @@ def _verify_jiuxiao_patterns():
     return {"verified": len(results), "patterns": results}
 
 
+# ============================================================
+# 九肖 4:3:2:1 自动观察调度 —— 数据更新触发 / 点九肖tab唤醒 / cron 定时 统一入口
+# 幂等：用「数据指纹」（总期数 + 最新已开期 + 最新待开期）对比上次，数据没变则跳过，
+#       避免批量补录历史 / 重复点 tab 时反复烧 DeepSeek。
+# ============================================================
+_observe_lock = threading.Lock()
+
+
+def _ensure_jiuxiao_state_table(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS jiuxiao_observe_state (
+      key TEXT PRIMARY KEY,
+      value TEXT,
+      update_time TEXT
+    )""")
+
+
+def _jiuxiao_state_get(db, key):
+    r = db.execute("SELECT value FROM jiuxiao_observe_state WHERE key=?", (key,)).fetchone()
+    return r["value"] if r else None
+
+
+def _jiuxiao_state_set(db, key, value):
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    db.execute("INSERT OR REPLACE INTO jiuxiao_observe_state (key, value, update_time) VALUES (?,?,?)",
+               (key, value, now))
+
+
+def _jiuxiao_data_fingerprint():
+    """数据指纹：九肖最新状态（总期数 + 最新已开期 + 最新待开期）。任一数据源更新 → 指纹变化。"""
+    try:
+        track = _jiuxiao_combo_track(base=10)
+        records = track.get("records") or []
+        settled = [r for r in records if not r.get("pending")]
+        pending = [r for r in records if r.get("pending")]
+        last_settled = settled[-1]["date"] if settled else ""
+        last_pending = pending[-1]["date"] if pending else ""
+        return f"{len(records)}|{last_settled}|{last_pending}"
+    except Exception:
+        return ""
+
+
+def _jiuxiao_observe_run(source="auto"):
+    """执行完整观察：AI 观察 → 存笔记 → 存规律 → 验证。返回结果 dict（cron 脚本 / 端点共用）。"""
+    out = {"status": "error", "source": source}
+    try:
+        data = _jiuxiao_observe_data()
+        out["stat"] = {
+            "total_periods": data["total_periods"],
+            "hit_rate": data["hit_rate"],
+            "roi": data["roi"],
+            "total_profit": data["total_profit"],
+            "cur_streak": data["cur_streak"],
+            "max_miss": data["max_miss"],
+        }
+    except Exception as e:
+        out["stat_error"] = str(e)
+
+    history = []
+    try:
+        db = get_db()
+        _ensure_jiuxiao_observe_table(db)
+        history = [dict(r) for r in db.execute(
+            "SELECT * FROM jiuxiao_observe_note ORDER BY id DESC LIMIT 5").fetchall()]
+        db.close()
+    except Exception:
+        pass
+
+    result = _jiuxiao_observe_ai(history_notes=history)
+    if not result.get("ok"):
+        out["status"] = "error"
+        out["error"] = result.get("error")
+        return out
+
+    obs = result["observation"]
+    patterns = result.get("patterns", [])
+    out["status"] = "ok"
+    out["observation"] = obs
+    out["patterns"] = patterns
+
+    # 自动存笔记（source 区分 cron / auto）
+    try:
+        db = get_db()
+        _ensure_jiuxiao_observe_table(db)
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        db.execute(
+            "INSERT INTO jiuxiao_observe_note (note_date, content, note_type, status, source, create_time, update_time) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (date.today().strftime("%Y-%m-%d"), obs, "观察", "观察中", source, now, now))
+        db.commit()
+        db.close()
+        out["saved"] = True
+    except Exception as e:
+        out["saved"] = False
+        out["save_error"] = str(e)
+
+    # 结构化规律存库（待验证，去重）
+    if patterns:
+        try:
+            import json as _j
+            db = get_db()
+            _ensure_jiuxiao_pattern_table(db)
+            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            today = date.today().strftime("%Y-%m-%d")
+            n = 0
+            for pt in patterns:
+                pj = _j.dumps(pt.get("params", {}), ensure_ascii=False)
+                if db.execute("SELECT id FROM jiuxiao_pattern WHERE verify_type=? AND params=? AND status='待验证'",
+                              (pt.get("type"), pj)).fetchone():
+                    continue
+                db.execute(
+                    "INSERT INTO jiuxiao_pattern (desc, verify_type, params, status, created_date, create_time, update_time) VALUES (?,?,?,?,?,?,?)",
+                    (pt.get("desc", ""), pt.get("type"), pj, "待验证", today, now, now))
+                n += 1
+            db.commit()
+            db.close()
+            out["patterns_saved"] = n
+        except Exception as e:
+            out["patterns_saved"] = 0
+            out["patterns_error"] = str(e)
+
+    # 触发规律自动验证（样本外 z 检验）
+    try:
+        out["verify"] = _verify_jiuxiao_patterns()
+    except Exception as e:
+        out["verify_error"] = str(e)
+
+    return out
+
+
+def _jiuxiao_auto_observe(force=False):
+    """统一自动观察入口：幂等（指纹相同则跳过）。force=True 强制执行（cron 每日定时用）。"""
+    fp = _jiuxiao_data_fingerprint()
+    if not fp:
+        return {"ok": False, "skipped": False, "error": "无已开奖数据，暂不观察"}
+    try:
+        db = get_db()
+        _ensure_jiuxiao_state_table(db)
+        last = _jiuxiao_state_get(db, "last_fingerprint")
+        db.close()
+        if not force and last == fp:
+            return {"ok": True, "skipped": True, "message": "数据未更新，跳过观察"}
+    except Exception:
+        pass
+
+    result = _jiuxiao_observe_run(source="cron" if force else "auto")
+    if result.get("status") == "ok":
+        try:
+            db = get_db()
+            _ensure_jiuxiao_state_table(db)
+            _jiuxiao_state_set(db, "last_fingerprint", fp)
+            db.commit()
+            db.close()
+        except Exception:
+            pass
+    result["ok"] = result.get("status") == "ok"
+    result["skipped"] = False
+    return result
+
+
+def _trigger_auto_observe_async():
+    """后台线程触发自动观察（不阻塞主请求）。幂等由 _jiuxiao_auto_observe 内部保证，锁防并发。"""
+    def _run():
+        if not _observe_lock.acquire(blocking=False):
+            return  # 已有观察在执行，跳过本次
+        try:
+            _jiuxiao_auto_observe()
+        except Exception as e:
+            print(f"[jiuxiao auto-observe] error: {e}", flush=True)
+        finally:
+            _observe_lock.release()
+    threading.Thread(target=_run, daemon=True).start()
+
+
 @app.get("/api/jiuxiao/observe")
 def jiuxiao_observe(user=Header(None, alias="authorization")):
     """AI 观察九肖 4:3:2:1 数据，产出观察笔记（不保存，先展示给用户决定是否保存）。"""
@@ -5757,6 +5933,19 @@ def jiuxiao_observe(user=Header(None, alias="authorization")):
         return result
     except Exception as e:
         return {"ok": False, "error": f"AI 观察失败：{e}"}
+
+
+@app.post("/api/jiuxiao/observe/auto")
+def jiuxiao_observe_auto(body: Optional[dict] = None, user=Header(None, alias="authorization")):
+    """自动观察（幂等）：数据更新触发 / 点击九肖tab唤醒。
+    force=True 时同步强制执行并返回完整结果（供手动/调试）；否则后台异步执行，数据没变自动跳过。"""
+    require_user(user)
+    body = body or {}
+    force = bool(body.get("force"))
+    if force:
+        return _jiuxiao_auto_observe(force=True)
+    _trigger_auto_observe_async()
+    return {"ok": True, "async": True, "message": "已触发后台观察（数据未更新则自动跳过）"}
 
 
 @app.get("/api/jiuxiao/observe/patterns")
@@ -14308,6 +14497,7 @@ def _scheduled_fetch(site_keys):
         except Exception:
             pass
     _close_cdp()
+    _trigger_auto_observe_async()  # 定时采集完成 → 投票数据更新 → 唤醒自主观察（幂等）
 
 
 def reload_scheduler():
@@ -14408,6 +14598,7 @@ def predict_site_fetch(body: dict, user=Header(None, alias="authorization")):
             period = None
     r = fetch_site(site_key, target_period=period)
     _close_cdp()
+    _trigger_auto_observe_async()  # 单次采集完成 → 数据更新 → 唤醒自主观察（幂等）
     return r
 
 
@@ -14420,6 +14611,7 @@ def predict_site_fetch_all(user=Header(None, alias="authorization")):
     db.close()
     results = [fetch_site(s["site_key"]) for s in sites]
     _close_cdp()
+    _trigger_auto_observe_async()  # 一键采集完成 → 数据更新 → 唤醒自主观察（幂等）
     ok = sum(1 for r in results if r.get("status") == "ok")
     return {"ok": ok, "total": len(results), "results": results}
 

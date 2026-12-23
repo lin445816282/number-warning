@@ -8205,6 +8205,8 @@ createApp({
       loadMyPnl();
       loadJiuxiaoObserveNotes();
       loadJiuxiaoPatterns();
+      // 唤醒自主性：进入九肖页即触发后台自动观察（幂等，数据没变自动跳过；静默不阻塞）
+      api('POST', '/api/jiuxiao/observe/auto').catch(()=>{});
     }
     async function loadJiuxiaoCombo() {
       try {
