@@ -5717,10 +5717,11 @@ def random9_chase(user=Header(None, alias="authorization")):
     return _compute_random9_chase()
 
 
-def _random9_combo_track(base=10, salt=0):
+def _random9_combo_track(base=10, salt=0, stop_enabled=False):
     """随机9肖 · 4:3:2:1 下单记录：top1~top4 肖做四层（权重4/3/2/1），逐期跟踪命中/盈亏。
     Top1肖=得票第1(权重4)；Top2肖(权重3)；Top3肖(权重2)；Top4肖(权重1)。
-    盈亏口径（真实下单）：命中=STRATEGY_ODDS×命中号金额−总投入，未中=−总投入。"""
+    盈亏口径（真实下单）：命中=STRATEGY_ODDS×命中号金额−总投入，未中=−总投入。
+    stop_enabled=True 时应用停手规则：连空≥3期停手（不买），等出现一次「中」再恢复买。"""
     vote = _compute_random9_vote(salt)
     records = vote.get("records") or []
 
@@ -5729,6 +5730,10 @@ def _random9_combo_track(base=10, salt=0):
         for z in zodiacs:
             out += zmap.get(z, [])
         return sorted(out)
+
+    empty_streak = 0
+    stopped = False
+    stop_count = 0
 
     out_records = []
     for r in records:
@@ -5741,7 +5746,7 @@ def _random9_combo_track(base=10, salt=0):
         open_num = r.get("open_num")
         pending = r.get("pending")
         hit_layer = None
-        profit = None
+        base_profit = None
         if not pending and open_num is not None:
             for L in layers:
                 if open_num in L["nums"]:
@@ -5749,39 +5754,92 @@ def _random9_combo_track(base=10, salt=0):
                     break
             if hit_layer:
                 hit_amt = next(L["amount"] for L in layers if L["name"] == hit_layer)
-                profit = round(hit_amt * STRATEGY_ODDS - total_cost, 2)
+                base_profit = round(hit_amt * STRATEGY_ODDS - total_cost, 2)
             else:
-                profit = round(-total_cost, 2)
+                base_profit = round(-total_cost, 2)
+
+        profit = base_profit
+        bought = not pending
+        if stop_enabled:
+            if pending:
+                bought = not stopped
+            elif stopped:
+                # 停手观察期：不买，等出现一次「中」再恢复
+                bought = False
+                profit = None
+                if hit_layer:
+                    stopped = False
+                    empty_streak = 0
+            else:
+                # 买入期
+                bought = True
+                if hit_layer:
+                    empty_streak = 0
+                else:
+                    empty_streak += 1
+                    if empty_streak >= 3:
+                        stopped = True
+                        stop_count += 1
+
         out_records.append({
             "date": r["date"], "open_num": open_num, "open_zodiac": r.get("open_zodiac"),
-            "pending": pending, "hit_layer": hit_layer, "profit": profit,
+            "pending": pending, "hit_layer": hit_layer, "profit": profit, "base_profit": base_profit,
             "layers": layers, "total_cost": total_cost,
+            "bought": bought, "stopped": stopped, "empty_streak": empty_streak,
         })
 
     settled = [x for x in out_records if not x["pending"]]
-    total_cost = sum(x["total_cost"] for x in settled)
-    total_profit = sum((x["profit"] or 0) for x in settled)
-    hits = sum(1 for x in settled if x["hit_layer"])
-    top1_hits = sum(1 for x in settled if x["hit_layer"] == "Top1肖")
-    top2_hits = sum(1 for x in settled if x["hit_layer"] == "Top2肖")
-    top3_hits = sum(1 for x in settled if x["hit_layer"] == "Top3肖")
-    top4_hits = sum(1 for x in settled if x["hit_layer"] == "Top4肖")
+    bought_rows = [x for x in settled if x.get("bought")]
+
+    def _agg(rows, profit_key="profit"):
+        total_cost = sum(x["total_cost"] for x in rows)
+        total_profit = sum((x[profit_key] or 0) for x in rows)
+        hits = sum(1 for x in rows if x["hit_layer"])
+        top1_hits = sum(1 for x in rows if x["hit_layer"] == "Top1肖")
+        top2_hits = sum(1 for x in rows if x["hit_layer"] == "Top2肖")
+        top3_hits = sum(1 for x in rows if x["hit_layer"] == "Top3肖")
+        top4_hits = sum(1 for x in rows if x["hit_layer"] == "Top4肖")
+        return {
+            "total_periods": len(rows),
+            "hits": hits,
+            "hit_rate": round(hits / len(rows) * 100, 1) if rows else 0,
+            "top1_hits": top1_hits, "top2_hits": top2_hits, "top3_hits": top3_hits, "top4_hits": top4_hits,
+            "total_cost": round(total_cost, 2),
+            "total_profit": round(total_profit, 2),
+            "roi": round(total_profit / total_cost * 100, 2) if total_cost else 0,
+        }
+
+    if stop_enabled:
+        # 停手版：主统计用买入期（profit 口径），基准用全部期（base_profit 口径，每期都买）
+        b = _agg(bought_rows, "profit")
+        summary = {
+            "total_periods": len(settled),
+            "pending_periods": sum(1 for x in out_records if x["pending"]),
+            "bought_periods": len(bought_rows),
+            "stopped_periods": len(settled) - len(bought_rows),
+            "stop_count": stop_count,
+            "threshold": 3,
+            "hits": b["hits"],
+            "hit_rate": b["hit_rate"],
+            "top1_hits": b["top1_hits"], "top2_hits": b["top2_hits"], "top3_hits": b["top3_hits"], "top4_hits": b["top4_hits"],
+            "total_cost": b["total_cost"],
+            "total_profit": b["total_profit"],
+            "roi": b["roi"],
+            "base_hit_rate": _agg(settled, "base_profit")["hit_rate"],
+            "base_total_profit": _agg(settled, "base_profit")["total_profit"],
+        }
+    else:
+        summary = _agg(settled, "profit")
+        summary["pending_periods"] = sum(1 for x in out_records if x["pending"])
+
     return {
         "ok": True,
         "start_date": RANDOM9_START,
         "base": base,
         "odds": STRATEGY_ODDS,
+        "stop_enabled": stop_enabled,
         "records": out_records,
-        "summary": {
-            "total_periods": len(settled),
-            "pending_periods": sum(1 for x in out_records if x["pending"]),
-            "hits": hits,
-            "hit_rate": round(hits / len(settled) * 100, 1) if settled else 0,
-            "top1_hits": top1_hits, "top2_hits": top2_hits, "top3_hits": top3_hits, "top4_hits": top4_hits,
-            "total_cost": round(total_cost, 2),
-            "total_profit": round(total_profit, 2),
-            "roi": round(total_profit / total_cost * 100, 2) if total_cost else 0,
-        },
+        "summary": summary,
     }
 
 
@@ -5830,6 +5888,28 @@ def random9_2_combo_track(base: int = 10, user=Header(None, alias="authorization
     except Exception:
         base = 10
     return _random9_combo_track(base=base, salt=RANDOM9_2_SALT)
+
+
+@app.get("/api/random9/combo/track-stop")
+def random9_combo_track_stop(base: int = 10, user=Header(None, alias="authorization")):
+    """随机9肖 · 4:3:2:1 下单记录 · 停手版（连空≥3期停手，等中恢复）。"""
+    require_user(user)
+    try:
+        base = int(base) if base and int(base) > 0 else 10
+    except Exception:
+        base = 10
+    return _random9_combo_track(base=base, stop_enabled=True)
+
+
+@app.get("/api/random9-2/combo/track-stop")
+def random9_2_combo_track_stop(base: int = 10, user=Header(None, alias="authorization")):
+    """随机9肖2 · 4:3:2:1 下单记录 · 停手版（连空≥3期停手，等中恢复）。"""
+    require_user(user)
+    try:
+        base = int(base) if base and int(base) > 0 else 10
+    except Exception:
+        base = 10
+    return _random9_combo_track(base=base, salt=RANDOM9_2_SALT, stop_enabled=True)
 
 
 # ── 随机9肖·停手规则（连续空达到3期→停手，等出现一次「中」再恢复买）──
