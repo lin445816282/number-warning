@@ -5548,6 +5548,11 @@ def _jiuxiao_observe_ai(history_notes=None):
     L.append("2.【规律假设】提出 1~3 条可能的规律，每条标注「待验证」，不要下定论。")
     L.append("3.【下一步观察重点】接下来重点跟踪什么指标来验证这些规律。")
     L.append("注意：不要给「今天买不买/买多少」的结论，只做观察、记录、找规律。")
+    L.append("")
+    L.append("【额外】请在笔记正文之后，另起一段输出一个 JSON 数组（严格用 ```json 包裹、单行、无注释），列出你最有把握、可归入以下两种类型的「可自动验证规律」，最多 2 条，没有合适的就输出 []：")
+    L.append('类型1 streak_rebound（连亏≥N期后反弹）：{"type":"streak_rebound","params":{"N":4},"desc":"连亏≥4期后下一期命中率高于整体"}')
+    L.append('类型2 layer_hit（TopK层近M期热度）：{"type":"layer_hit","params":{"K":1,"M":10},"desc":"Top1层近10期命中率高于历史"}')
+    L.append('每个元素只允许 type/params/desc 三个字段，K 取值 1~4。')
     prompt = "\n".join(L)
 
     body = _json.dumps({
@@ -5563,7 +5568,145 @@ def _jiuxiao_observe_ai(history_notes=None):
     )
     resp = _json.loads(urllib.request.urlopen(req, timeout=90).read())
     content = resp["choices"][0]["message"]["content"]
-    return {"ok": True, "observation": content}
+    patterns = _extract_patterns_from_obs(content)
+    import re as _re
+    obs_text = _re.sub(r"```json\s*\[.*?\]\s*```", "", content, flags=_re.DOTALL).strip()
+    return {"ok": True, "observation": obs_text, "patterns": patterns}
+
+
+def _ensure_jiuxiao_pattern_table(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS jiuxiao_pattern (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      desc TEXT NOT NULL,
+      verify_type TEXT NOT NULL,
+      params TEXT DEFAULT '{}',
+      status TEXT DEFAULT '待验证',
+      created_date TEXT NOT NULL,
+      sample_total INTEGER DEFAULT 0,
+      sample_hit INTEGER DEFAULT 0,
+      hit_rate REAL,
+      baseline REAL,
+      z_score REAL,
+      last_verify_date TEXT,
+      create_time TEXT,
+      update_time TEXT
+    )""")
+
+
+def _extract_patterns_from_obs(obs_text):
+    """从观察笔记文本里提取 ```json ... ``` 块的规律数组。"""
+    import re
+    import json as _json
+    m = re.search(r"```json\s*(\[.*?\])\s*```", obs_text or "", re.DOTALL)
+    if not m:
+        return []
+    try:
+        arr = _json.loads(m.group(1))
+        return [x for x in arr if isinstance(x, dict)
+                and x.get("type") in ("streak_rebound", "layer_hit")]
+    except Exception:
+        return []
+
+
+def _verify_jiuxiao_patterns():
+    """自动验证「待验证」规律：用提出日期之后的样本外数据算条件命中率 vs 基线，z 检验自动判定状态。
+
+    铁律：基线只用提出日期（含）之前的历史；验证样本只用提出日期之后的前向数据，无前视偏差。
+    判定：样本 ≥10 且 z>1.96 → 已确认；z<-1.96 → 已失效；否则继续待验证。
+    """
+    import json as _json
+    import math as _math
+    db = get_db()
+    _ensure_jiuxiao_pattern_table(db)
+    patterns = [dict(r) for r in db.execute("SELECT * FROM jiuxiao_pattern WHERE status='待验证'").fetchall()]
+    db.close()
+    if not patterns:
+        return {"verified": 0, "patterns": []}
+
+    track = _jiuxiao_combo_track(base=10)
+    records = track.get("records") or []
+    settled = [r for r in records if not r.get("pending")]
+
+    results = []
+    today = date.today().strftime("%Y-%m-%d")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    for p in patterns:
+        try:
+            params = _json.loads(p["params"] or "{}")
+        except Exception:
+            params = {}
+        created = p["created_date"] or ""
+        after = [r for r in settled if (r["date"] or "") > created]
+        before = [r for r in settled if (r["date"] or "") <= created]
+
+        vtype = p["verify_type"]
+        sample_total = 0
+        sample_hit = 0
+        baseline = None
+
+        if vtype == "streak_rebound":
+            N = int(params.get("N", 4))
+            b_hits = sum(1 for r in before if r.get("hit_layer"))
+            b_total = len(before)
+            baseline = round(b_hits / b_total * 100, 1) if b_total else None
+            streak = 0
+            for i, r in enumerate(after):
+                if r.get("hit_layer"):
+                    streak = 0
+                else:
+                    streak += 1
+                if streak >= N and i + 1 < len(after):
+                    sample_total += 1
+                    if after[i + 1].get("hit_layer"):
+                        sample_hit += 1
+
+        elif vtype == "layer_hit":
+            K = int(params.get("K", 1))
+            M = int(params.get("M", 10))
+            layer_name = f"Top{K}肖"
+            b_hits = sum(1 for r in before if r.get("hit_layer") == layer_name)
+            b_total = len(before)
+            baseline = round(b_hits / b_total * 100, 1) if b_total else None
+            recent = after[-M:]
+            sample_total = len(recent)
+            sample_hit = sum(1 for r in recent if r.get("hit_layer") == layer_name)
+
+        else:
+            continue
+
+        hit_rate = round(sample_hit / sample_total * 100, 1) if sample_total else 0
+        z = None
+        new_status = p["status"]
+        if sample_total >= 10 and baseline is not None:
+            p0 = baseline / 100.0
+            p_hat = sample_hit / sample_total if sample_total else 0
+            if 0 < p0 < 1:
+                z = (p_hat - p0) / _math.sqrt(p0 * (1 - p0) / sample_total)
+            if z is not None:
+                if z > 1.96:
+                    new_status = "已确认"
+                elif z < -1.96:
+                    new_status = "已失效"
+
+        results.append({
+            "id": p["id"], "desc": p["desc"], "verify_type": vtype,
+            "sample_total": sample_total, "sample_hit": sample_hit,
+            "hit_rate": hit_rate, "baseline": baseline,
+            "z": round(z, 2) if z is not None else None,
+            "status": new_status,
+        })
+
+        db2 = get_db()
+        _ensure_jiuxiao_pattern_table(db2)
+        db2.execute(
+            "UPDATE jiuxiao_pattern SET sample_total=?, sample_hit=?, hit_rate=?, baseline=?, z_score=?, status=?, last_verify_date=?, update_time=? WHERE id=?",
+            (sample_total, sample_hit, hit_rate, baseline,
+             round(z, 2) if z is not None else None, new_status, today, now, p["id"]))
+        db2.commit()
+        db2.close()
+
+    return {"verified": len(results), "patterns": results}
 
 
 @app.get("/api/jiuxiao/observe")
@@ -5575,9 +5718,47 @@ def jiuxiao_observe(user=Header(None, alias="authorization")):
         _ensure_jiuxiao_observe_table(db)
         history = [dict(r) for r in db.execute("SELECT * FROM jiuxiao_observe_note ORDER BY id DESC LIMIT 5").fetchall()]
         db.close()
-        return _jiuxiao_observe_ai(history_notes=history)
+        result = _jiuxiao_observe_ai(history_notes=history)
+        if result.get("ok") and result.get("patterns"):
+            import json as _j
+            db2 = get_db()
+            _ensure_jiuxiao_pattern_table(db2)
+            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            today = date.today().strftime("%Y-%m-%d")
+            n = 0
+            for pt in result["patterns"]:
+                pj = _j.dumps(pt.get("params", {}), ensure_ascii=False)
+                if db2.execute("SELECT id FROM jiuxiao_pattern WHERE verify_type=? AND params=? AND status='待验证'",
+                               (pt.get("type"), pj)).fetchone():
+                    continue
+                db2.execute(
+                    "INSERT INTO jiuxiao_pattern (desc, verify_type, params, status, created_date, create_time, update_time) VALUES (?,?,?,?,?,?,?)",
+                    (pt.get("desc", ""), pt.get("type"), pj, "待验证", today, now, now))
+                n += 1
+            db2.commit()
+            db2.close()
+            result["patterns_saved"] = n
+        return result
     except Exception as e:
         return {"ok": False, "error": f"AI 观察失败：{e}"}
+
+
+@app.get("/api/jiuxiao/observe/patterns")
+def jiuxiao_observe_patterns(user=Header(None, alias="authorization")):
+    """列出结构化规律（含验证进度：样本数/命中率/基线/z/状态）。"""
+    require_user(user)
+    db = get_db()
+    _ensure_jiuxiao_pattern_table(db)
+    rows = db.execute("SELECT * FROM jiuxiao_pattern ORDER BY id DESC").fetchall()
+    db.close()
+    return {"ok": True, "patterns": [dict(r) for r in rows]}
+
+
+@app.post("/api/jiuxiao/observe/verify")
+def jiuxiao_observe_verify(user=Header(None, alias="authorization")):
+    """手动触发规律自动验证（前端按钮 / cron 均可调）。"""
+    require_user(user)
+    return _verify_jiuxiao_patterns()
 
 
 @app.get("/api/jiuxiao/observe/notes")
