@@ -5204,6 +5204,7 @@ def _jiuxiao_combo_track(base=10, stop_enabled=False):
             "base_hit_rate": base["hit_rate"],
             "base_total_profit": base["total_profit"],
             "base_roi": base["roi"],
+            "base_total_cost": base["total_cost"],
         }
     else:
         summary = _agg(settled, "profit")
@@ -5900,6 +5901,7 @@ def _random9_combo_track(base=10, salt=0, stop_enabled=False):
             "base_hit_rate": base["hit_rate"],
             "base_total_profit": base["total_profit"],
             "base_roi": base["roi"],
+            "base_total_cost": base["total_cost"],
         }
     else:
         summary = _agg(settled, "profit")
