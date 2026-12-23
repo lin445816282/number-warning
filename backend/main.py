@@ -5832,6 +5832,106 @@ def random9_2_combo_track(base: int = 10, user=Header(None, alias="authorization
     return _random9_combo_track(base=base, salt=RANDOM9_2_SALT)
 
 
+# ── 随机9肖·停手规则（连续空超过3期→停手，等出现一次「中」再恢复买）──
+def _compute_random9_stop(salt=0):
+    """随机9肖·停手规则：每期买前4肖，但连续空超过 3 期（连空4期）→ 停手；等出现一次「中」→ 恢复买。
+    盈亏口径：买入期买前4肖号码、每号1元，命中赚47−N、未中亏−N（N=前4肖号码数）；停手期不买、无盈亏。"""
+    vote = _compute_random9_vote(salt)
+    records = vote["records"]
+
+    empty_streak = 0          # 连续空计数
+    stopped = False           # 是否停手
+    stop_count = 0            # 停手次数
+    rows = []
+
+    for r in records:
+        if r.get("pending"):
+            rows.append({"date": r["date"], "pending": True, "bought": not stopped,
+                         "stopped": stopped, "empty_streak": empty_streak,
+                         "top4": r["top4_list"]})
+            continue
+        hit = r["hit"]
+        n_count = r.get("top4_num_count", 16)
+        if stopped:
+            # 停手观察期：不买，等出现一次「中」
+            rows.append({"date": r["date"], "pending": False, "bought": False, "stopped": True,
+                         "hit": hit, "empty_streak": empty_streak,
+                         "open_num": r["open_num"], "open_zodiac": r["open_zodiac"], "top4": r["top4_list"]})
+            if hit:
+                stopped = False
+                empty_streak = 0
+        else:
+            # 买入期
+            pnl = (47 - n_count) if hit else (-n_count)
+            rows.append({"date": r["date"], "pending": False, "bought": True, "stopped": False,
+                         "hit": hit, "empty_streak": empty_streak, "pnl": pnl,
+                         "num_count": n_count, "open_num": r["open_num"], "open_zodiac": r["open_zodiac"],
+                         "top4": r["top4_list"]})
+            if hit:
+                empty_streak = 0
+            else:
+                empty_streak += 1
+                if empty_streak > 3:      # 连续空超过 3 期（连空4期）→ 停手
+                    stopped = True
+                    stop_count += 1
+
+    settled = [x for x in rows if not x.get("pending")]
+    bought_rows = [x for x in settled if x.get("bought")]
+    total_periods = len(settled)
+    bought_periods = len(bought_rows)
+    stopped_periods = total_periods - bought_periods
+    hits = sum(1 for x in bought_rows if x["hit"])
+    total_profit = round(sum(x.get("pnl", 0) for x in bought_rows), 2)
+
+    # 不按停手规则的基准（每期都买）对比
+    base_hits = sum(1 for x in settled if x["hit"])
+    base_profit = round(sum((47 - x.get("num_count", 16)) if x["hit"] else -x.get("num_count", 16) for x in settled), 2)
+
+    # 今天（待开期）状态
+    today_info = None
+    pending_rows = [x for x in rows if x.get("pending")]
+    if pending_rows:
+        pr = pending_rows[-1]
+        today_info = {
+            "date": pr["date"], "stopped": stopped, "empty_streak": empty_streak,
+            "top4": pr["top4"],
+            "state_text": "停手中（等出现一次「中」再恢复）" if stopped else "正常买入中",
+        }
+
+    return {
+        "threshold": 3,   # 连续空超过 3 期停手
+        "records": rows,
+        "summary": {
+            "total_periods": total_periods,
+            "bought_periods": bought_periods,
+            "stopped_periods": stopped_periods,
+            "hits": hits,
+            "hit_rate": round(hits / bought_periods * 100, 1) if bought_periods else 0,
+            "total_profit": total_profit,
+            "stop_count": stop_count,
+            # 基准（每期都买，不按停手规则）
+            "base_hits": base_hits,
+            "base_hit_rate": round(base_hits / total_periods * 100, 1) if total_periods else 0,
+            "base_profit": base_profit,
+        },
+        "today": today_info,
+    }
+
+
+@app.get("/api/random9/stop")
+def random9_stop(user=Header(None, alias="authorization")):
+    """随机9肖 · 停手规则（连续空超过3期停手，等中恢复）。"""
+    require_user(user)
+    return _compute_random9_stop()
+
+
+@app.get("/api/random9-2/stop")
+def random9_2_stop(user=Header(None, alias="authorization")):
+    """随机9肖2 · 停手规则（连续空超过3期停手，等中恢复）。"""
+    require_user(user)
+    return _compute_random9_stop(salt=RANDOM9_2_SALT)
+
+
 # ── 四组汇（好运八一~八四 4 来源 → 号码投票 → 全方案扫描 → 按盈利降序）──
 SIZU_SOURCES = [
     {"name": "好运八一", "table": "multi_group_summary", "col": "haoyun_81"},
