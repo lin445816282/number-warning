@@ -5328,6 +5328,109 @@ def mypnl_delete(body: dict, user=Header(None, alias="authorization")):
     return {"ok": True}
 
 
+def _mypnl_ai_decision():
+    """AI 决策当天怎么下单：结合我的盈亏记录 + 九肖4:3:2:1下单走势 + 当前投票热度，让模型给出下单/停手决策。"""
+    import json as _json
+    import urllib.request
+    key = _load_deepseek_key()
+    if not key:
+        return {"ok": False, "error": "未配置 DeepSeek API Key"}
+
+    # 1. 我的盈亏记录（最近 90 天）
+    db = get_db()
+    _ensure_my_pnl_table(db)
+    pnl_rows = db.execute("SELECT * FROM my_pnl_record ORDER BY record_date DESC LIMIT 90").fetchall()
+    db.close()
+    pnl_records = [dict(r) for r in pnl_rows]
+    total_pnl = round(sum((r["pnl"] or 0) for r in pnl_records), 2)
+    win_days = sum(1 for r in pnl_records if (r["pnl"] or 0) > 0)
+    lose_days = sum(1 for r in pnl_records if (r["pnl"] or 0) < 0)
+
+    # 2. 九肖 4:3:2:1 下单记录
+    track = _jiuxiao_combo_track(base=10)
+    records = track.get("records") or []
+    settled = [r for r in records if not r.get("pending")]
+    s = track.get("summary") or {}
+
+    # 3. 当前期生肖投票热度
+    vote = _compute_jiuxiao_vote()
+    vote_records = vote.get("records") or []
+    latest_vote = vote_records[-1] if vote_records else {}
+    top_zodiacs = sorted((latest_vote.get("votes") or {}).items(), key=lambda x: -x[1])[:5]
+
+    L = []
+    L.append("你是小林专属的六合彩「九肖 4:3:2:1」下单决策助手。")
+    L.append("")
+
+    L.append("【我的盈亏记录】")
+    if pnl_records:
+        L.append(f"最近记录 {len(pnl_records)} 天：总盈亏 {'+' if total_pnl >= 0 else ''}{total_pnl} 元（赚 {win_days} 天 · 亏 {lose_days} 天）。")
+        for r in pnl_records[:20]:
+            note = (r.get("note") or "").strip()
+            L.append(f"{r['record_date']} {'+' if (r['pnl'] or 0) >= 0 else ''}{r['pnl']} 元" + (f"（{note}）" if note else ""))
+    else:
+        L.append("（暂无盈亏记录，请先在下方填写每日盈亏。）")
+    L.append("")
+
+    L.append("【九肖 4:3:2:1 下单历史】")
+    L.append(f"已开 {s.get('total_periods', 0)} 期，命中 {s.get('hits', 0)} 次（命中率 {s.get('hit_rate', 0)}%），总投入 {s.get('total_cost', 0)}，总盈亏 {s.get('total_profit', 0)}，ROI {s.get('roi', 0)}%。")
+    for r in settled[-20:]:
+        res = (("中·" + r["hit_layer"]) if r.get("hit_layer") else "空")
+        pnl = r.get("profit")
+        L.append(f"{r['date']} 开{r.get('open_num') or '?'}{r.get('open_zodiac') or ''} → {res} 盈亏 {('+' if (pnl or 0) >= 0 else '')}{pnl}")
+    L.append("")
+
+    latest = records[-1] if records else None
+    if latest:
+        L.append(f"【当前待下期 {latest.get('date')}】")
+        if latest.get("pending"):
+            L.append("（本期尚未开奖，以下是今天可下的单）")
+        else:
+            L.append("（本期已开奖，以下为该期四层结构，供决策下一期是否照此下单）")
+        for layer in latest.get("layers") or []:
+            nums_text = ".".join(f"{int(n):02d}" for n in (layer.get("nums") or []))
+            L.append(f"{layer['name']}：{layer['zodiacs']}（{nums_text}）各 {layer['amount']} 元（权重 {layer['weight']}）")
+        L.append(f"合计投入 {latest.get('total_cost')} 元。")
+    L.append("")
+
+    L.append("【当前生肖投票热度 Top5】")
+    for z, v in top_zodiacs:
+        L.append(f"{z} {v} 票")
+    L.append("")
+
+    L.append("请给出「今天怎么下单」的决策（简洁中文，200字内，分点）：")
+    L.append("1. 下单 / 停手 / 减仓 判断 + 理由（结合当前连中连亏节奏）。")
+    L.append("2. 若下单，下哪几层（只 Top1？还是 Top1~Top4 全下）+ 每层金额建议（保持/加/减）。")
+    L.append("3. 结合我的累计盈亏：现在是赚是亏，该见好就收、继续、还是降杠杆。")
+    L.append("4. 诚实提示：47赔率<49号结构负期望，投票≈随机，本决策仅为历史概率复盘、非投注保证。")
+    prompt = "\n".join(L)
+
+    body = _json.dumps({
+        "model": "deepseek-chat",
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.3,
+        "stream": False,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.deepseek.com/chat/completions",
+        data=body,
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+    )
+    resp = _json.loads(urllib.request.urlopen(req, timeout=90).read())
+    content = resp["choices"][0]["message"]["content"]
+    return {"ok": True, "analysis": content}
+
+
+@app.get("/api/mypnl/aiDecision")
+def mypnl_ai_decision(user=Header(None, alias="authorization")):
+    """我的盈亏记录 AI 下单决策（按钮触发）。"""
+    require_user(user)
+    try:
+        return _mypnl_ai_decision()
+    except Exception as e:
+        return {"ok": False, "error": f"AI 决策失败：{e}"}
+
+
 def _jiuxiao_ai_data(strategy="top1"):
     """收集九肖命中走势数据供 AI 分析：按策略（top1/top2/top3）统计每期命中 + 连中连亏 + 最近走势 + 生肖投票热度。"""
     vote = _compute_jiuxiao_vote()
