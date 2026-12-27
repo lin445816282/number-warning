@@ -6230,8 +6230,10 @@ def _compute_random9_vote(salt=0):
             "date": d, "open_num": open_num, "open_zodiac": open_zodiac,
             "pending": pending, "groups": groups, "votes": votes,
             "top1": ranked[0], "top2": ranked[1], "top3": ranked[2], "top4": ranked[3],
+            "top5": ranked[4], "top6": ranked[5],
             "top1_votes": votes[ranked[0]], "top2_votes": votes[ranked[1]],
             "top3_votes": votes[ranked[2]], "top4_votes": votes[ranked[3]],
+            "top5_votes": votes[ranked[4]], "top6_votes": votes[ranked[5]],
             "top4_votes_list": [votes[ranked[0]], votes[ranked[1]], votes[ranked[2]], votes[ranked[3]]],
             "top4_list": top, "top4_num_count": len(top_nums), "hit": hit,
             "zmap": zmap,
@@ -6785,15 +6787,49 @@ def _zodiac9_track_signal(key, votes_r9, vote_jx):
 
 
 def _zodiac9_track_overview():
-    """9肖跟踪总览：命中率显著低于基线的信号源=负参考（反向排除）；其余=无参考价值（排除区）。"""
+    """9肖跟踪总览：命中率显著低于基线的信号源=负参考（反向排除）；其余=无参考价值（排除区）；
+    另附「排位5/6 对照」（真实九肖投票 vs 随机9肖×3）验证负参考来自真实投票信息。"""
     votes_r9 = {k: _compute_random9_vote(salt=s) for k, s in
                 (("random9", 0), ("random9_2", RANDOM9_2_SALT), ("random9_3", RANDOM9_3_SALT))}
     vote_jx = _compute_jiuxiao_vote()
     all_keys = ["rank5", "rank6", "vote_lt6", "random9", "random9_2", "random9_3"]
     signals = [_zodiac9_track_signal(k, votes_r9, vote_jx) for k in all_keys]
+
+    # 排位5/6 对照：真实九肖投票（负参考）+ 随机9肖×3（随机对照）
+    def _rank56_random(name, records):
+        def stat(idx):
+            hits = total = 0
+            latest = None
+            for r in records:
+                z = r.get("top%d" % idx)
+                if r.get("pending"):
+                    latest = z
+                    continue
+                total += 1
+                if r.get("open_zodiac") == z:
+                    hits += 1
+            return {"zodiac": latest, "hits": hits, "total": total,
+                    "hit_rate": round(hits / total * 100, 1) if total else 0}
+        return {"name": name, "rank5": stat(5), "rank6": stat(6)}
+
+    def _signal_rank(sig):
+        return {"zodiac": sig["zodiacs"][0] if sig["zodiacs"] else None,
+                "hits": sig["dashboard"]["hits"], "total": sig["dashboard"]["total"],
+                "hit_rate": sig["dashboard"]["hit_rate"]}
+
+    rank56_rows = [{
+        "name": "真实九肖投票",
+        "rank5": _signal_rank(next(s for s in signals if s["key"] == "rank5")),
+        "rank6": _signal_rank(next(s for s in signals if s["key"] == "rank6")),
+    }]
+    rank56_rows.append(_rank56_random("随机9肖", votes_r9["random9"]["records"]))
+    rank56_rows.append(_rank56_random("随机9肖2", votes_r9["random9_2"]["records"]))
+    rank56_rows.append(_rank56_random("随机9肖3", votes_r9["random9_3"]["records"]))
+
     return {
         "negative_refs": [s for s in signals if s["negative_ref"]],
         "excluded": [s for s in signals if not s["negative_ref"]],
+        "rank56": {"rows": rank56_rows, "baseline": 8.3},
     }
 
 

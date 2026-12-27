@@ -4904,6 +4904,37 @@ table.data tr.warn td{background:var(--warnbg)}
           </div>
         </div>
 
+        <!-- 排位5/6 对照（真实投票 vs 随机9肖） -->
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-title">🔬 排位5/6 对照 · 真实投票 vs 随机9肖</div>
+          <div v-if="zodiac9Track && zodiac9Track.rank56" style="font-size:12px;color:var(--ink2);line-height:1.8;margin-bottom:8px">
+            真实九肖投票的排位5/6 命中率远低于随机基线（<b>负参考</b>）；随机9肖×3 的排位5/6 ≈ 随机基线。证明「负参考」来自<b>真实来源的投票信息</b>，不是「排位第5/6」这个位置本身。
+          </div>
+          <div v-if="zodiac9Track && zodiac9Track.rank56">
+            <table class="data" style="font-size:13px">
+              <thead>
+                <tr>
+                  <th>信号源</th>
+                  <th>排位5 生肖</th>
+                  <th>命中率</th>
+                  <th>排位6 生肖</th>
+                  <th>命中率</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="r in zodiac9Track.rank56.rows" :key="r.name">
+                  <td style="font-weight:600">{{ r.name }}</td>
+                  <td style="font-size:16px;font-weight:700">{{ r.rank5.zodiac || '—' }}</td>
+                  <td :style="r.rank5.hit_rate < zodiac9Track.rank56.baseline - 3 ? 'color:var(--warn);font-weight:700' : 'color:var(--ink2)'">{{ r.rank5.hit_rate }}%</td>
+                  <td style="font-size:16px;font-weight:700">{{ r.rank6.zodiac || '—' }}</td>
+                  <td :style="r.rank6.hit_rate < zodiac9Track.rank56.baseline - 3 ? 'color:var(--warn);font-weight:700' : 'color:var(--ink2)'">{{ r.rank6.hit_rate }}%</td>
+                </tr>
+              </tbody>
+            </table>
+            <div style="font-size:11px;color:var(--ink2);margin-top:6px">随机基线 = 1/12 ≈ 8.3%（选 1 个生肖命中的理论概率）；低于基线 3 个百分点标红=负参考。</div>
+          </div>
+        </div>
+
         <!-- 排除区（随机9肖×3，无参考价值，折叠） -->
         <div class="card">
           <div class="card-title" style="cursor:pointer" @click="toggleZodiac9Excluded()">
