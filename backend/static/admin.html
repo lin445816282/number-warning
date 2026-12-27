@@ -4843,6 +4843,88 @@ table.data tr.warn td{background:var(--warnbg)}
       </template>
 
 
+      <template v-if="cur==='/zodiac9track'">
+        <div class="topbar"><h2>9肖跟踪 · 多信号源对照</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+        <div style="font-size:12px;color:var(--ink2);line-height:1.8;margin-bottom:12px;padding:0 2px">
+          对比多个「选肖信号源」每天选出的生肖与历史命中。口径：<b>47 赔率、每号 1 元</b>，命中赚 47−N、未中亏 N（N=当期买号数）。随机9肖×3 取「前4肖」；排位5/6 取九肖投票得票第5/第6的生肖；投票&lt;6 取当天得票数少于 6 票的冷门生肖（可能空仓）。
+        </div>
+
+        <!-- 卡片1 -->
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-title">📋 卡片1 · 随机9肖×3 + 当天排位5/6
+            <button class="btn btn-sm" @click="loadZodiac9Track()" style="float:right;padding:3px 10px;font-size:12px">🔄 刷新</button>
+          </div>
+          <div v-if="zodiac9TrackLoading" style="text-align:center;padding:20px;color:var(--ink2)">加载中…</div>
+          <div v-else-if="!zodiac9Track" style="text-align:center;padding:20px;color:var(--ink2)">暂无数据</div>
+          <div v-else>
+            <div v-for="s in zodiac9Track.card1.signals" :key="s.key" style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px;background:#fbfaf6">
+              <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+                <span style="font-weight:700;font-size:14px">{{ s.name }}</span>
+                <span style="font-size:11px;color:var(--ink2)">{{ s.latest_date }}{{ s.latest_pending ? ' · 待开' : '' }}</span>
+              </div>
+              <div style="font-size:22px;font-weight:800;letter-spacing:3px;margin-bottom:6px">
+                <span v-if="s.zodiacs && s.zodiacs.length">{{ s.zodiacs.join(' ') }}</span>
+                <span v-else style="color:#9ca3af;font-size:13px;font-weight:400">（空仓 / 数据未就绪）</span>
+                <span v-if="s.zodiacs && s.zodiacs.length" style="font-size:12px;color:var(--ink2);font-weight:400">（{{ s.num_count }} 号）</span>
+              </div>
+              <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin-bottom:8px">
+                <span>命中 <b>{{ s.dashboard.hits }}/{{ s.dashboard.total }}</b> · <b :style="s.dashboard.hit_rate>=33.3?'color:var(--ok)':'color:var(--warn)'">{{ s.dashboard.hit_rate }}%</b></span>
+                <span>ROI <b :style="s.dashboard.roi>=0?'color:var(--ok)':'color:var(--warn)'">{{ s.dashboard.roi }}%</b></span>
+                <span>盈亏 <b :style="s.dashboard.profit>=0?'color:var(--ok)':'color:var(--warn)'">{{ s.dashboard.profit }}</b></span>
+                <span>连中 <b>{{ s.dashboard.max_hit_streak }}</b> / 连空 <b>{{ s.dashboard.max_miss_streak }}</b></span>
+                <span v-if="s.dashboard.empty_periods > 0">空仓 <b>{{ s.dashboard.empty_periods }}</b> 期</span>
+              </div>
+              <div style="display:flex;gap:3px;flex-wrap:wrap;align-items:center">
+                <span style="font-size:11px;color:var(--ink2);margin-right:4px">近{{ s.recent.length }}期</span>
+                <div v-for="r in s.recent" :key="r.date"
+                     :title="r.date + ' 选[' + (r.zodiacs.length ? r.zodiacs.join('') : '空仓') + '] 开' + (r.open_zodiac || '—') + (r.hit === null ? (r.pending ? ' 待开' : ' 空仓') : (r.hit ? ' ✓中' : ' ✗空'))"
+                     :style="r.hit === null ? 'background:#e5e7eb;color:#9ca3af' : (r.hit ? 'background:#16a34a;color:#fff' : 'background:#dc2626;color:#fff')"
+                     style="min-width:22px;height:22px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;padding:0 2px;cursor:default">
+                  {{ r.hit === null ? (r.pending ? '待' : '空') : (r.hit ? '中' : '空') }}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 卡片2 -->
+        <div class="card">
+          <div class="card-title">📋 卡片2 · 随机9肖×3 + 当天投票&lt;6</div>
+          <div v-if="zodiac9TrackLoading" style="text-align:center;padding:20px;color:var(--ink2)">加载中…</div>
+          <div v-else-if="!zodiac9Track" style="text-align:center;padding:20px;color:var(--ink2)">暂无数据</div>
+          <div v-else>
+            <div v-for="s in zodiac9Track.card2.signals" :key="s.key" style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px;background:#fbfaf6">
+              <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+                <span style="font-weight:700;font-size:14px">{{ s.name }}</span>
+                <span style="font-size:11px;color:var(--ink2)">{{ s.latest_date }}{{ s.latest_pending ? ' · 待开' : '' }}</span>
+              </div>
+              <div style="font-size:22px;font-weight:800;letter-spacing:3px;margin-bottom:6px">
+                <span v-if="s.zodiacs && s.zodiacs.length">{{ s.zodiacs.join(' ') }}</span>
+                <span v-else style="color:#9ca3af;font-size:13px;font-weight:400">（空仓 / 数据未就绪）</span>
+                <span v-if="s.zodiacs && s.zodiacs.length" style="font-size:12px;color:var(--ink2);font-weight:400">（{{ s.num_count }} 号）</span>
+              </div>
+              <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin-bottom:8px">
+                <span>命中 <b>{{ s.dashboard.hits }}/{{ s.dashboard.total }}</b> · <b :style="s.dashboard.hit_rate>=33.3?'color:var(--ok)':'color:var(--warn)'">{{ s.dashboard.hit_rate }}%</b></span>
+                <span>ROI <b :style="s.dashboard.roi>=0?'color:var(--ok)':'color:var(--warn)'">{{ s.dashboard.roi }}%</b></span>
+                <span>盈亏 <b :style="s.dashboard.profit>=0?'color:var(--ok)':'color:var(--warn)'">{{ s.dashboard.profit }}</b></span>
+                <span>连中 <b>{{ s.dashboard.max_hit_streak }}</b> / 连空 <b>{{ s.dashboard.max_miss_streak }}</b></span>
+                <span v-if="s.dashboard.empty_periods > 0">空仓 <b>{{ s.dashboard.empty_periods }}</b> 期</span>
+              </div>
+              <div style="display:flex;gap:3px;flex-wrap:wrap;align-items:center">
+                <span style="font-size:11px;color:var(--ink2);margin-right:4px">近{{ s.recent.length }}期</span>
+                <div v-for="r in s.recent" :key="r.date"
+                     :title="r.date + ' 选[' + (r.zodiacs.length ? r.zodiacs.join('') : '空仓') + '] 开' + (r.open_zodiac || '—') + (r.hit === null ? (r.pending ? ' 待开' : ' 空仓') : (r.hit ? ' ✓中' : ' ✗空'))"
+                     :style="r.hit === null ? 'background:#e5e7eb;color:#9ca3af' : (r.hit ? 'background:#16a34a;color:#fff' : 'background:#dc2626;color:#fff')"
+                     style="min-width:22px;height:22px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;padding:0 2px;cursor:default">
+                  {{ r.hit === null ? (r.pending ? '待' : '空') : (r.hit ? '中' : '空') }}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
+
+
       <template v-if="cur==='/hittrend'">
         <div class="topbar"><h2>命中走势 · 按月对比</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
         <div class="card" style="margin-bottom:12px">
@@ -7278,6 +7360,7 @@ createApp({
       else if (cur.value === '/random9') loadRandom9();
       else if (cur.value === '/random9-2') loadRandom92();
       else if (cur.value === '/random9-3') loadRandom93();
+      else if (cur.value === '/zodiac9track') loadZodiac9Track();
       else if (cur.value === '/sizu') loadSizu();
       else if (cur.value === '/hittrend') loadHitTrend();
       else if (cur.value === '/numtrack') loadNumTrack();
@@ -9835,6 +9918,25 @@ createApp({
       } catch(e){ /* 静默失败，保留本地缓存 */ }
     }
 
+    // 9肖跟踪（多信号源生肖对照看板：随机9肖×3 + 排位5/6 + 投票<6）
+    const zodiac9Track = ref(null);
+    const zodiac9TrackLoading = ref(false);
+    async function loadZodiac9Track() {
+      zodiac9TrackLoading.value = true;
+      try {
+        zodiac9Track.value = await api('GET', '/api/zodiac9-track/overview');
+      } catch (e) {
+        zodiac9Track.value = null;
+      }
+      zodiac9TrackLoading.value = false;
+    }
+    // 信号源当前生肖展示文本（含号码数）
+    function zodiac9SignalText(s) {
+      if (!s) return '';
+      if (!s.zodiacs || !s.zodiacs.length) return '（空仓/数据未就绪）';
+      return s.zodiacs.join(' ') + '（' + s.num_count + ' 号）';
+    }
+
     return {
       token, user, role, menus, cur, loginForm, logging, isAdmin, canOperate,
       dash, recs, recPage, recTotal, recTotalPages, recPageSize, recFilter, selectedIds, allSelected,
@@ -9856,7 +9958,8 @@ createApp({
       sortDim, sortMark, rankStyle, rateColor, loadSignalTrack, rebuildSignalTrack,
       matchOne, removeRecord, doRemoveRecord, batchMatch, batchMatchAll, toggleAll, openAdd, saveAdd, openDetail, isWarnDim,
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
-      openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus
+      openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus,
+      zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText
     };
   }
 }).mount('#app');

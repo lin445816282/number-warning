@@ -132,8 +132,12 @@ def _zodiac_label(mapping, zodiac):
 # 二、数据库连接 + Schema + 种子数据
 # ============================================================
 def get_db():
-    db = sqlite3.connect(DB_PATH, timeout=15)
+    db = sqlite3.connect(DB_PATH, timeout=30)
     db.row_factory = sqlite3.Row
+    # WAL 模式：读写不互斥，避免 cron 采集写库与 HTTP 请求写操作冲突导致「database is locked」
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("PRAGMA busy_timeout=30000")
+    db.execute("PRAGMA synchronous=NORMAL")
     return db
 
 SCHEMA = """
@@ -6674,6 +6678,121 @@ def random9_2_combo_track(base: int = 10, user=Header(None, alias="authorization
     except Exception:
         base = 10
     return _random9_combo_track(base=base, salt=RANDOM9_2_SALT)
+
+
+# ── 9肖跟踪（多信号源生肖对照看板：随机9肖×3 + 排位5/6 + 投票<6）──
+def _zodiac9_track_signal(key, votes_r9, vote_jx):
+    """构建单个选肖信号源的数据：当前生肖 + 历史记录 + 数据看板。
+    key ∈ {random9, random9_2, random9_3, rank5, rank6, vote_lt6}。
+    口径：47 赔率、每号 1 元，命中赚 47−N、未中亏 N（N=当期买号数）。"""
+    if key in ("random9", "random9_2", "random9_3"):
+        name = {"random9": "随机9肖", "random9_2": "随机9肖2", "random9_3": "随机9肖3"}[key]
+        vote = votes_r9[key]
+        items = []
+        for r in vote["records"]:
+            zodiacs = [r["top1"], r["top2"], r["top3"], r["top4"]]
+            zmap = r.get("zmap") or DEFAULT_ZODIAC
+            nums = sorted(n for z in zodiacs for n in zmap.get(z, []))
+            items.append({
+                "date": r["date"], "zodiacs": zodiacs, "nums": nums,
+                "open_zodiac": r["open_zodiac"], "hit": r["hit"], "pending": r["pending"],
+            })
+    elif key in ("rank5", "rank6"):
+        idx = 5 if key == "rank5" else 6
+        name = "当天排位5" if key == "rank5" else "当天排位6"
+        items = []
+        for r in vote_jx["records"]:
+            # 数据完整度：10 来源 × 9 肖 = 90 票，<60 视为来源未完整入库（排位不可靠）
+            has_data = sum(r["votes"].values()) >= 60
+            zodiacs = [r[f"top{idx}"]] if has_data else []
+            nums = sorted(DEFAULT_ZODIAC.get(zodiacs[0], [])) if zodiacs else []
+            hit = (r["open_zodiac"] in zodiacs) if (r["open_zodiac"] and zodiacs) else None
+            items.append({
+                "date": r["date"], "zodiacs": zodiacs, "nums": nums,
+                "open_zodiac": r["open_zodiac"], "hit": hit, "pending": r["pending"],
+            })
+    else:  # vote_lt6
+        name = "当天投票<6"
+        items = []
+        for r in vote_jx["records"]:
+            has_data = sum(r["votes"].values()) >= 60
+            zodiacs = [z for z in ZODIAC_ORDER if r["votes"].get(z, 0) < 6] if has_data else []
+            nums = sorted(n for z in zodiacs for n in DEFAULT_ZODIAC.get(z, []))
+            hit = (r["open_zodiac"] in zodiacs) if (r["open_zodiac"] and zodiacs) else None
+            items.append({
+                "date": r["date"], "zodiacs": zodiacs, "nums": nums,
+                "open_zodiac": r["open_zodiac"], "hit": hit, "pending": r["pending"],
+            })
+
+    # 看板（只统计非 pending 且非空仓的期）
+    valid = [it for it in items if not it["pending"] and it["zodiacs"]]
+    hits = sum(1 for it in valid if it["hit"])
+    total = len(valid)
+    empty = sum(1 for it in items if not it["pending"] and not it["zodiacs"])
+    cur = max_hit = max_miss = 0
+    for it in items:
+        if it["pending"] or not it["zodiacs"]:
+            continue
+        if it["hit"]:
+            cur = cur + 1 if cur > 0 else 1
+        else:
+            cur = cur - 1 if cur < 0 else -1
+        max_hit = max(max_hit, cur)
+        max_miss = min(max_miss, cur)
+    profit = 0.0
+    total_bet = 0
+    for it in valid:
+        N = len(it["nums"])
+        total_bet += N
+        profit += (47 - N) if it["hit"] else -N
+    roi = round(profit / total_bet * 100, 2) if total_bet else 0
+
+    # 当前生肖 = 最后一条有实际选肖结果的期（pending 且来源未入库的期跳过）
+    current = None
+    for it in items:
+        if it["zodiacs"]:
+            current = it
+    return {
+        "key": key, "name": name,
+        "zodiacs": current["zodiacs"] if current else [],
+        "nums": current["nums"] if current else [],
+        "num_count": len(current["nums"]) if current else 0,
+        "latest_date": current["date"] if current else "",
+        "latest_pending": current["pending"] if current else False,
+        "dashboard": {
+            "hits": hits, "total": total,
+            "hit_rate": round(hits / total * 100, 1) if total else 0,
+            "empty_periods": empty,
+            "max_hit_streak": max_hit, "max_miss_streak": -max_miss, "cur_streak": cur,
+            "profit": round(profit, 2), "total_bet": total_bet, "roi": roi,
+        },
+        "recent": [
+            {"date": it["date"], "zodiacs": it["zodiacs"], "open_zodiac": it["open_zodiac"],
+             "hit": it["hit"], "pending": it["pending"]}
+            for it in items[-30:][::-1]
+        ],
+    }
+
+
+def _zodiac9_track_overview():
+    """9肖跟踪总览：两张卡片。卡片1=随机9肖×3+排位5+排位6；卡片2=随机9肖×3+投票<6。"""
+    votes_r9 = {k: _compute_random9_vote(salt=s) for k, s in
+                (("random9", 0), ("random9_2", RANDOM9_2_SALT), ("random9_3", RANDOM9_3_SALT))}
+    vote_jx = _compute_jiuxiao_vote()
+    card1_keys = ["random9", "random9_2", "random9_3", "rank5", "rank6"]
+    card2_keys = ["random9", "random9_2", "random9_3", "vote_lt6"]
+    return {
+        "latest_date": max((s.get("end_date", "") for s in votes_r9.values()), default=""),
+        "card1": {"signals": [_zodiac9_track_signal(k, votes_r9, vote_jx) for k in card1_keys]},
+        "card2": {"signals": [_zodiac9_track_signal(k, votes_r9, vote_jx) for k in card2_keys]},
+    }
+
+
+@app.get("/api/zodiac9-track/overview")
+def zodiac9_track_overview(user=Header(None, alias="authorization")):
+    """9肖跟踪：多信号源生肖对照看板（随机9肖×3 + 排位5/6 + 投票<6）。"""
+    require_user(user)
+    return _zodiac9_track_overview()
 
 
 @app.get("/api/random9/combo/track-stop")
