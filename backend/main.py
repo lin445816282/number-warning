@@ -6702,8 +6702,8 @@ def _zodiac9_track_signal(key, votes_r9, vote_jx):
         name = "当天排位5" if key == "rank5" else "当天排位6"
         items = []
         for r in vote_jx["records"]:
-            # 数据完整度：10 来源 × 9 肖 = 90 票，<60 视为来源未完整入库（排位不可靠）
-            has_data = sum(r["votes"].values()) >= 60
+            # 数据完整度：10 来源 × 9 肖 = 90 票才是完整；<90 视为来源未全入库（排位不可靠）
+            has_data = sum(r["votes"].values()) >= 90
             zodiacs = [r[f"top{idx}"]] if has_data else []
             nums = sorted(DEFAULT_ZODIAC.get(zodiacs[0], [])) if zodiacs else []
             hit = (r["open_zodiac"] in zodiacs) if (r["open_zodiac"] and zodiacs) else None
@@ -6715,7 +6715,7 @@ def _zodiac9_track_signal(key, votes_r9, vote_jx):
         name = "当天投票<6"
         items = []
         for r in vote_jx["records"]:
-            has_data = sum(r["votes"].values()) >= 60
+            has_data = sum(r["votes"].values()) >= 90
             zodiacs = [z for z in ZODIAC_ORDER if r["votes"].get(z, 0) < 6] if has_data else []
             nums = sorted(n for z in zodiacs for n in DEFAULT_ZODIAC.get(z, []))
             hit = (r["open_zodiac"] in zodiacs) if (r["open_zodiac"] and zodiacs) else None
@@ -6785,16 +6785,15 @@ def _zodiac9_track_signal(key, votes_r9, vote_jx):
 
 
 def _zodiac9_track_overview():
-    """9肖跟踪总览：两张卡片。卡片1=随机9肖×3+排位5+排位6；卡片2=随机9肖×3+投票<6。"""
+    """9肖跟踪总览：命中率显著低于基线的信号源=负参考（反向排除）；其余=无参考价值（排除区）。"""
     votes_r9 = {k: _compute_random9_vote(salt=s) for k, s in
                 (("random9", 0), ("random9_2", RANDOM9_2_SALT), ("random9_3", RANDOM9_3_SALT))}
     vote_jx = _compute_jiuxiao_vote()
-    card1_keys = ["random9", "random9_2", "random9_3", "rank5", "rank6"]
-    card2_keys = ["random9", "random9_2", "random9_3", "vote_lt6"]
+    all_keys = ["rank5", "rank6", "vote_lt6", "random9", "random9_2", "random9_3"]
+    signals = [_zodiac9_track_signal(k, votes_r9, vote_jx) for k in all_keys]
     return {
-        "latest_date": max((s.get("end_date", "") for s in votes_r9.values()), default=""),
-        "card1": {"signals": [_zodiac9_track_signal(k, votes_r9, vote_jx) for k in card1_keys]},
-        "card2": {"signals": [_zodiac9_track_signal(k, votes_r9, vote_jx) for k in card2_keys]},
+        "negative_refs": [s for s in signals if s["negative_ref"]],
+        "excluded": [s for s in signals if not s["negative_ref"]],
     }
 
 
