@@ -6752,6 +6752,10 @@ def _zodiac9_track_signal(key, votes_r9, vote_jx):
     for it in items:
         if it["zodiacs"]:
             current = it
+    # 随机基线命中率 = 平均每期选出生肖数 / 12（六合彩12生肖，随机选k肖命中概率≈k/12）
+    avg_zodiacs = sum(len(it["zodiacs"]) for it in valid) / len(valid) if valid else 0
+    baseline = round(avg_zodiacs / 12 * 100, 1)
+    hit_rate = round(hits / total * 100, 1) if total else 0
     return {
         "key": key, "name": name,
         "zodiacs": current["zodiacs"] if current else [],
@@ -6759,17 +6763,23 @@ def _zodiac9_track_signal(key, votes_r9, vote_jx):
         "num_count": len(current["nums"]) if current else 0,
         "latest_date": current["date"] if current else "",
         "latest_pending": current["pending"] if current else False,
+        # 有效数据范围（只统计非 pending 且非空仓的期）
+        "start_date": valid[0]["date"] if valid else "",
+        "end_date": valid[-1]["date"] if valid else "",
+        "baseline": baseline,
+        # 负参考：命中率显著低于随机基线（样本≥20 且低 3 个百分点以上）
+        "negative_ref": bool(total >= 20 and hit_rate < baseline - 3),
         "dashboard": {
             "hits": hits, "total": total,
-            "hit_rate": round(hits / total * 100, 1) if total else 0,
+            "hit_rate": hit_rate, "baseline": baseline,
             "empty_periods": empty,
             "max_hit_streak": max_hit, "max_miss_streak": -max_miss, "cur_streak": cur,
             "profit": round(profit, 2), "total_bet": total_bet, "roi": roi,
         },
-        "recent": [
-            {"date": it["date"], "zodiacs": it["zodiacs"], "open_zodiac": it["open_zodiac"],
-             "hit": it["hit"], "pending": it["pending"]}
-            for it in items[-30:][::-1]
+        "records": [
+            {"date": it["date"], "zodiacs": it["zodiacs"], "num_count": len(it["nums"]),
+             "open_zodiac": it["open_zodiac"], "hit": it["hit"], "pending": it["pending"]}
+            for it in reversed(items)
         ],
     }
 
