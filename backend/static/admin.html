@@ -112,6 +112,8 @@ table.data tr.warn td{background:var(--warnbg)}
   table.data{font-size:12px}
   table.data th,table.data td{padding:7px 6px}
   .table-scroll{-webkit-overflow-scrolling:touch}
+  /* 6组跟踪等：长号码串换行，不撑破卡片 */
+  [style*="monospace"]{word-break:break-all;overflow-wrap:anywhere}
 }
 </style>
 </head>
@@ -5089,7 +5091,7 @@ table.data tr.warn td{background:var(--warnbg)}
           </div>
           <div style="margin-top:10px;border-top:1px dashed var(--line);padding-top:10px">
             <div style="font-size:12px;color:var(--ink2);margin-bottom:8px">共识号码（得票降序，按需选择复制）：</div>
-            <div v-for="tier in track6ConsensusTiers" :key="tier.label" style="display:flex;align-items:center;gap:10px;margin-bottom:6px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fbfaf6">
+            <div v-for="tier in track6ConsensusTiers" :key="tier.label" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fbfaf6">
               <div style="font-size:12px;font-weight:700;color:var(--ink);min-width:44px">{{ tier.label }}</div>
               <div style="font-family:monospace;font-size:13px;flex:1;line-height:1.6">
                 <template v-if="tier.nums.length">
@@ -5111,7 +5113,7 @@ table.data tr.warn td{background:var(--warnbg)}
         <div class="card" v-if="track6Latest">
           <div class="card-title">🎰 筹码设置 · 一键复制<span style="font-size:11px;color:var(--ink2);font-weight:400;margin-left:8px">默认全选，可取消勾选</span></div>
           <div style="font-size:12px;color:var(--ink2);margin-bottom:8px">6 个下单方案分别设「每号注数」，点底部按钮复制所有选中方案（格式「方案名：号码 各N」）：</div>
-          <div v-for="p in track6ChipPlans" :key="p.key" style="display:flex;align-items:center;gap:10px;margin-bottom:6px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fbfaf6">
+          <div v-for="p in track6ChipPlans" :key="p.key" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fbfaf6">
             <input type="checkbox" v-model="track6ChipSelected[p.key]" style="flex-shrink:0;width:16px;height:16px;cursor:pointer">
             <div style="font-size:12px;font-weight:700;color:var(--ink);min-width:56px">{{ p.name }}</div>
             <div style="font-family:monospace;font-size:12px;flex:1;line-height:1.5">
