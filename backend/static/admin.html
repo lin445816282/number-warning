@@ -5131,6 +5131,42 @@ table.data tr.warn td{background:var(--warnbg)}
           </div>
         </div>
 
+        <div class="card" v-if="track6PlanRank.length">
+          <div class="card-title">🎯 下单指导 · 按收益/回撤比选优</div>
+          <div style="font-size:12px;color:var(--ink2);margin-bottom:8px">
+            推荐：<b style="color:#dc2626">{{ track6PlanRank[0].name }}</b>
+            （收益/回撤比 <b style="color:#dc2626">{{ track6PlanRank[0].ratio === Infinity ? '∞' : track6PlanRank[0].ratio.toFixed(2) }}</b> · 累计 <b :style="'color:'+(track6PlanRank[0].cum_pnl>=0?'#16a34a':'#dc2626')">{{ track6PlanRank[0].cum_pnl>=0?'+':'' }}{{ track6PlanRank[0].cum_pnl }}</b> 元 · 最大回撤 {{ track6PlanRank[0].max_drawdown }} 元）
+          </div>
+          <div class="table-scroll">
+            <table class="data">
+              <thead><tr><th>排名</th><th>方案</th><th>累计盈亏</th><th>最大回撤</th><th>收益/回撤</th><th>命中率</th><th>连中</th><th>连空</th><th>期数</th></tr></thead>
+              <tbody>
+                <tr v-for="(r,i) in track6PlanRank" :key="r.key" :style="i===0?'background:#fff7e6':''">
+                  <td>{{ i+1 }}<span v-if="i===0">⭐</span></td>
+                  <td style="font-weight:700">{{ r.name }}</td>
+                  <td :style="'color:'+(r.cum_pnl>=0?'#16a34a':'#dc2626')+';font-weight:700'">{{ r.cum_pnl>=0?'+':'' }}{{ r.cum_pnl }}</td>
+                  <td>{{ r.max_drawdown }}</td>
+                  <td :style="'color:'+(r.ratio>=5?'#16a34a':'#b45309')+';font-weight:700'">{{ r.ratio === Infinity ? '∞' : r.ratio.toFixed(2) }}</td>
+                  <td>{{ r.hit_rate }}%</td>
+                  <td>{{ r.max_hit }}</td>
+                  <td>{{ r.max_miss }}</td>
+                  <td>{{ r.total }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="font-size:11px;color:#b8b0a0;margin-top:6px">收益/回撤 = 累计盈亏 ÷ 最大回撤，比值越高表示赚同样钱时回撤越小。⚠️ 样本内回测，47 赔率 < 49 号结构长期期望为负，仅供参考。</div>
+          <div style="margin-top:10px;border-top:1px dashed var(--line);padding-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="font-size:12px;font-weight:600">按方案下单：</span>
+            <select v-model="track6GuidePlan" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
+              <option value="">跟随最优（{{ track6PlanRank[0].name }}）</option>
+              <option v-for="r in track6PlanRank" :key="r.key" :value="r.key">{{ r.name }}</option>
+            </select>
+            <span style="font-family:monospace;font-size:13px;color:#dc2626;font-weight:700">{{ track6GuidePicks.map(n=>pad(n)).join('.') || '无号' }}</span>
+            <button class="btn" @click="copyTrack6Guide()" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:8px;cursor:pointer">📋 按此方案下单</button>
+          </div>
+        </div>
+
         <div class="card" v-if="track6Latest">
           <div class="card-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">🎨 命中色卡走势 · AI 演算
             <select v-model="track6ColorStrategy" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
@@ -10345,6 +10381,41 @@ createApp({
       if (by && by[track6WeekPlan.value]) return by[track6WeekPlan.value];
       return track6.value.weekly || [];
     });
+    // 下单指导：按收益/回撤比选优
+    const track6PlanRank = computed(() => {
+      const plans = track6.value.plans || [];
+      const stabMap = {};
+      for (const s of (track6.value.stability || [])) stabMap[s.key] = s;
+      const rows = plans.map(p => {
+        const s = stabMap[p.key] || {};
+        const dd = s.max_drawdown || 0;
+        const cum = s.cum_pnl != null ? s.cum_pnl : (p.profit || 0);
+        const ratio = dd > 0 ? cum / dd : Infinity;
+        return {
+          key: p.key, name: p.name,
+          cum_pnl: cum, max_drawdown: dd, ratio,
+          hit_rate: p.hit_rate, total: p.total,
+          max_hit: s.max_hit_streak || 0, max_miss: s.max_miss_streak || 0,
+          months: (s.monthly || []).length,
+        };
+      });
+      rows.sort((a, b) => (b.ratio === a.ratio ? b.cum_pnl - a.cum_pnl : b.ratio - a.ratio));
+      return rows;
+    });
+    const track6GuidePlan = ref('');
+    const track6GuidePlanKey = computed(() => track6GuidePlan.value || (track6PlanRank.value[0] ? track6PlanRank.value[0].key : ''));
+    const track6GuidePicks = computed(() => {
+      const latest = track6Latest.value;
+      const key = track6GuidePlanKey.value;
+      if (!latest || !key) return [];
+      return track6PicksOf(latest, key);
+    });
+    function copyTrack6Guide() {
+      const picks = track6GuidePicks.value;
+      if (!picks.length) { toast('该方案当前无号'); return; }
+      const bet = track6Chips[track6GuidePlanKey.value] || track6BetNum.value;
+      copyText(picks.map(n => pad(n)).join('.') + ' 各' + bet, '指导下单');
+    }
     // 命中色卡走势 + AI 演算
     const track6ColorStrategy = ref('ge2');
     const track6Ai = ref('');
@@ -10417,7 +10488,7 @@ createApp({
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
       openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus,
       zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText, zodiac9Open, toggleZodiac9Record, zodiac9ExcludedOpen, toggleZodiac9Excluded,
-      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ChipPlans, track6Chips, track6ChipSelected, track6ChipPicks, copyTrack6Chips, copyTrack6ChipsMerged, track6MonthPlan, track6WeekPlan, track6MonthRows, track6WeekRows, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
+      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ChipPlans, track6Chips, track6ChipSelected, track6ChipPicks, copyTrack6Chips, copyTrack6ChipsMerged, track6MonthPlan, track6WeekPlan, track6MonthRows, track6WeekRows, track6PlanRank, track6GuidePlan, track6GuidePlanKey, track6GuidePicks, copyTrack6Guide, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
     };
   }
 }).mount('#app');
