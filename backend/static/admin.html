@@ -5018,12 +5018,13 @@ table.data tr.warn td{background:var(--warnbg)}
           </div>
           <div class="table-scroll" style="margin-top:8px">
             <table class="data">
-              <thead><tr><th>组</th><th>命中/期数</th><th>命中率</th></tr></thead>
+              <thead><tr><th>组</th><th>命中/期数</th><th>命中率</th><th>ROI</th></tr></thead>
               <tbody>
                 <tr v-for="g in track6.group_stats" :key="g.name">
                   <td style="font-weight:600">{{ g.name }}</td>
                   <td>{{ g.hits }}/{{ g.total }}</td>
                   <td :style="'color:'+(g.hit_rate>=40?'#16a34a':'#dc2626')+';font-weight:700'">{{ g.hit_rate }}%</td>
+                  <td :style="'color:'+(g.roi>=0?'#16a34a':'#dc2626')+';font-weight:700'">{{ g.roi>=0?'+':'' }}{{ g.roi }}%</td>
                 </tr>
               </tbody>
             </table>

@@ -7440,22 +7440,32 @@ def _compute_track6_vote():
             "top1": ranked[0], "top1_votes": votes[ranked[0]],
         })
 
-    # 每组独立命中统计（该组当天有预测且已开奖才计入）
+    # 每组独立命中统计（该组当天有预测且已开奖才计入；ROI 按每号1元标准化，命中赚 47−N、未中亏 N）
     group_stats = []
     for src in TRACK6_SOURCES:
         name = src["name"]
         hits = total = 0
+        profit = 0.0
+        total_bet = 0
         for r in records:
             if r["open_num"] is None:
                 continue
-            if r["source_nums"].get(name):
+            nums = r["source_nums"].get(name)
+            if nums:
                 total += 1
-                if r["open_num"] in r["source_nums"][name]:
+                N = len(nums)
+                total_bet += N
+                if r["open_num"] in nums:
                     hits += 1
+                    profit += (47 - N)
+                else:
+                    profit += -N
         group_stats.append({
             "name": name,
             "hits": hits, "total": total,
             "hit_rate": round(hits / total * 100, 1) if total else 0,
+            "profit": round(profit, 2),
+            "roi": round(profit / total_bet * 100, 2) if total_bet else 0,
         })
 
     def top_pick(n):
