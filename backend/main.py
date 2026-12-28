@@ -7620,6 +7620,132 @@ def track6_overview(user=Header(None, alias="authorization")):
     return _compute_track6_vote()
 
 
+def _track6_ai_data(strategy="ge2"):
+    """收集 6 组跟踪命中数据供 AI 分析：按方案统计每期命中 + 连中连亏 + 最近走势 + 号码投票热度。"""
+    r = _compute_track6_vote()
+    records = [x for x in r["records"] if not x.get("pending")]
+
+    def picks(rec):
+        votes = rec["votes"]
+        if strategy == "ge2":
+            return [n for n in range(1, 50) if votes[n] >= 2]
+        if strategy == "ge3":
+            return [n for n in range(1, 50) if votes[n] >= 3]
+        ranked = sorted(range(1, 50), key=lambda n: (-votes[n], n))
+        N = {"top1": 1, "top2": 2, "top3": 3, "top5": 5}.get(strategy, 1)
+        return ranked[:N]
+
+    seq = []
+    for rec in records:
+        p = picks(rec)
+        if not p:
+            seq.append({"date": rec["date"], "period": rec["period"], "open": rec["open_num"], "hit": None, "empty": True})
+        else:
+            seq.append({"date": rec["date"], "period": rec["period"], "open": rec["open_num"],
+                        "hit": rec["open_num"] in p, "empty": False, "picks": p})
+    settled = [s for s in seq if s["hit"] is not None]
+    n = len(settled)
+    hits = sum(1 for s in settled if s["hit"])
+    max_hit = cur_hit = max_miss = cur_miss = 0
+    for s in settled:
+        if s["hit"]:
+            cur_hit += 1; cur_miss = 0; max_hit = max(max_hit, cur_hit)
+        else:
+            cur_miss += 1; cur_hit = 0; max_miss = max(max_miss, cur_miss)
+    cur = 0
+    if settled:
+        last_hit = settled[-1]["hit"]
+        for s in reversed(settled):
+            if s["hit"] == last_hit:
+                cur += 1
+            else:
+                break
+        cur = cur if last_hit else -cur
+    recent = seq[-30:]
+    latest_rec = r["records"][-1] if r["records"] else None
+    top_nums = []
+    if latest_rec:
+        votes = latest_rec["votes"]
+        ranked = sorted(range(1, 50), key=lambda n: (-votes[n], n))[:8]
+        top_nums = [{"num": n, "votes": votes[n]} for n in ranked if votes[n] > 0]
+    return {
+        "strategy": strategy,
+        "n": n, "hits": hits,
+        "hit_rate": round(hits / n * 100, 1) if n else 0,
+        "max_hit": max_hit, "max_miss": max_miss, "cur_streak": cur,
+        "recent": recent,
+        "top_nums": top_nums,
+    }
+
+
+def _track6_ai_analysis(strategy="ge2"):
+    """调用 DeepSeek 分析 6 组跟踪命中色卡走势（按钮触发）。"""
+    import json as _json
+    import urllib.request
+    key = _load_deepseek_key()
+    if not key:
+        return {"ok": False, "error": "未配置 DeepSeek API Key"}
+    data = _track6_ai_data(strategy)
+    if not data["n"]:
+        return {"ok": False, "error": "无已开奖数据，无法演算"}
+
+    names = {
+        "ge2": "≥2票（买得票≥2的所有号，约20+号）",
+        "ge3": "≥3票（买得票≥3的所有号）",
+        "top1": "Top1号（得票最高1个号）",
+        "top2": "Top2号（得票最高2个号）",
+        "top3": "Top3号（得票最高3个号）",
+        "top5": "Top5号（得票最高5个号）",
+    }
+    L = []
+    L.append("你是六合彩「6组跟踪」数据分析助手。6 个预测来源（大家24码/好运16码/金算三肖/澳六三连肖二/联盟六码/藏宝金牌4肖）每天对号码做预测，投票统计出得票最高的号码。")
+    L.append(f"策略口径：{names.get(strategy, strategy)}。")
+    L.append("每号 1 元标准化，赔率 47 倍；命中赚 47−N、未中亏 N（N=买号数）。")
+    L.append("")
+    L.append("【整体统计】")
+    L.append(f"已开奖 {data['n']} 期，命中 {data['hits']} 次，命中率 {data['hit_rate']}%。")
+    L.append(f"最长连中 {data['max_hit']} 期，最长连亏 {data['max_miss']} 期，当前{'连中' if data['cur_streak'] > 0 else '连亏'}{abs(data['cur_streak'])} 期。")
+    L.append("")
+    L.append("【最近30期命中色卡走势】（旧→新，✓=命中 ✗=未中）")
+    for s in data["recent"]:
+        L.append(f"{s['date']} {s['period']} 开{s['open']} → {'✓中' if s['hit'] else '✗'}")
+    L.append("")
+    L.append("【当前期号码投票热度（Top票）】")
+    for z in data["top_nums"]:
+        L.append(f"{z['num']:02d} {z['votes']} 票")
+    L.append("")
+    L.append("请分点回答（简洁中文，300字内）：")
+    L.append("1. 命中色卡走势总结：连中连亏节奏、近期偏热还是偏冷、有无明显拐点。")
+    L.append("2. 当前是否适合跟买（买卖建议）：给出「可跟/谨慎/停手」的判断 + 理由。")
+    L.append("3. 诚实提示：47赔率<49号结构负期望，本分析仅为历史概率复盘、非投注保证。")
+    prompt = "\n".join(L)
+
+    body = _json.dumps({
+        "model": "deepseek-chat",
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.3,
+        "stream": False,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.deepseek.com/chat/completions",
+        data=body,
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+    )
+    resp = _json.loads(urllib.request.urlopen(req, timeout=90).read())
+    content = resp["choices"][0]["message"]["content"]
+    return {"ok": True, "analysis": content, "strategy": strategy}
+
+
+@app.get("/api/track6/aiAnalysis")
+def track6_ai(strategy: str = "ge2", user=Header(None, alias="authorization")):
+    """6组跟踪命中色卡走势 AI 演算（按钮触发）。"""
+    require_user(user)
+    try:
+        return _track6_ai_analysis(strategy)
+    except Exception as e:
+        return {"ok": False, "error": "演算失败：" + str(e)[:200]}
+
+
 # ── 四组汇 ROI 前5 方案 真实下单台账（每方案独立本金 3000，每号5元47倍）──
 SIZU_ORDER_PER = 5.0          # 每号下注金额（元）
 SIZU_ORDER_CAPITAL = 3000.0   # 每方案独立初始本金

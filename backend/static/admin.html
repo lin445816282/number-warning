@@ -5101,6 +5101,32 @@ table.data tr.warn td{background:var(--warnbg)}
           </div>
         </div>
 
+        <div class="card" v-if="track6Latest">
+          <div class="card-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">🎨 命中色卡走势 · AI 演算
+            <select v-model="track6ColorStrategy" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
+              <option value="ge2">≥2票</option>
+              <option value="ge3">≥3票</option>
+              <option value="top5">Top5号</option>
+              <option value="top1">Top1号</option>
+              <option value="top3">Top3号</option>
+              <option value="top2">Top2号</option>
+            </select>
+            <button class="btn btn-sm" @click="runTrack6Ai()" :disabled="track6AiLoading" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:8px;cursor:pointer">{{ track6AiLoading ? '演算中…' : '🔍 AI 演算' }}</button>
+          </div>
+          <div v-for="m in track6ColorByMonth" :key="m.month" style="margin-bottom:8px">
+            <div style="font-size:11px;color:var(--ink2);font-weight:600;margin-bottom:3px;font-family:Roboto Mono,monospace">{{ m.month }}（{{ m.items.length }} 期 · 中 {{ m.hitCount }}）</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap">
+              <div v-for="s in m.items" :key="s.date" :title="s.period+' '+s.date+(s.empty?' 空仓(无号达票数)':(s.hit===null?' 待开':' 开'+pad(s.open)+' '+(s.hit?'✓中':'✗空')))" :style="s.hit===null?'background:#e5e7eb;color:#9ca3af':(s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff')" style="min-width:24px;height:24px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;padding:0 3px;cursor:default">
+                {{ s.empty ? '仓' : (s.hit===null?'待':(s.hit?'中':'空')) }}
+              </div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--ink2);margin-bottom:8px"><span style="color:#16a34a">■命中</span> <span style="color:#dc2626">■未中</span> <span style="color:#9ca3af">■待开</span> · 共 {{ track6ColorSeq.length }} 期（旧→新，按月份分组）</div>
+          <div v-if="track6AiError" style="color:#dc2626;font-size:12px;margin-bottom:8px">{{ track6AiError }}</div>
+          <div v-if="track6Ai" style="white-space:pre-wrap;font-size:13px;line-height:1.7;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px">{{ track6Ai }}</div>
+          <div v-else-if="!track6AiLoading" style="font-size:12px;color:#b8b0a0">点「🔍 AI 演算」让 DeepSeek 总结命中色卡走势、给出买卖建议。</div>
+        </div>
+
         <div class="card">
           <div class="card-title">📅 按月命中（共识 Top3 下单口径）</div>
           <div class="table-scroll">
@@ -10184,6 +10210,54 @@ createApp({
       const bet = track6BetNum.value ? ' 各' + track6BetNum.value : '';
       copyText(s + bet, '号码');
     }
+    // 命中色卡走势 + AI 演算
+    const track6ColorStrategy = ref('ge2');
+    const track6Ai = ref('');
+    const track6AiLoading = ref(false);
+    const track6AiError = ref('');
+    function track6PicksOf(r, st) {
+      const votes = r.votes || {};
+      if (st === 'ge2') return Object.keys(votes).filter(n => votes[n] >= 2).map(Number);
+      if (st === 'ge3') return Object.keys(votes).filter(n => votes[n] >= 3).map(Number);
+      const ranked = Object.keys(votes).map(Number).sort((a, b) => (votes[b] - votes[a]) || (a - b));
+      const N = { top1: 1, top2: 2, top3: 3, top5: 5 }[st] || 1;
+      return ranked.slice(0, N);
+    }
+    const track6ColorSeq = computed(() => {
+      const recs = track6.value.records || [];
+      const st = track6ColorStrategy.value;
+      return recs.map(r => {
+        if (r.pending) return { date: r.date, period: r.period, open: null, hit: null };
+        const picks = track6PicksOf(r, st);
+        if (!picks.length) return { date: r.date, period: r.period, open: r.open_num, hit: null, empty: true };
+        return { date: r.date, period: r.period, open: r.open_num, hit: picks.includes(r.open_num) };
+      });
+    });
+    const track6ColorByMonth = computed(() => {
+      const groups = [];
+      let cur = null;
+      for (const s of track6ColorSeq.value) {
+        const month = s.date.slice(0, 7);
+        if (!cur || cur.month !== month) {
+          cur = { month, items: [], hitCount: 0 };
+          groups.push(cur);
+        }
+        cur.items.push(s);
+        if (s.hit) cur.hitCount++;
+      }
+      return groups;
+    });
+    async function runTrack6Ai() {
+      track6AiLoading.value = true;
+      track6AiError.value = '';
+      track6Ai.value = '';
+      try {
+        const d = await api('GET', '/api/track6/aiAnalysis?strategy=' + track6ColorStrategy.value);
+        if (d.ok) track6Ai.value = d.analysis;
+        else track6AiError.value = d.error || '演算失败';
+      } catch (e) { track6AiError.value = '演算失败：' + (e.message || e); }
+      finally { track6AiLoading.value = false; }
+    }
 
     return {
       token, user, role, menus, cur, loginForm, logging, isAdmin, canOperate,
@@ -10208,7 +10282,7 @@ createApp({
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
       openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus,
       zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText, zodiac9Open, toggleZodiac9Record, zodiac9ExcludedOpen, toggleZodiac9Excluded,
-      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums
+      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
     };
   }
 }).mount('#app');
