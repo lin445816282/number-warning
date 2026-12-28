@@ -10323,7 +10323,7 @@ createApp({
       }
       if (!any) { toast('未选中任何方案或注数为空'); return; }
       const nums = Object.keys(merged).map(Number).sort((a, b) => a - b);
-      copyText(nums.map(n => pad(n) + '各' + merged[n]).join('.'), '合并筹码');
+      copyText(nums.map(n => pad(n) + '各' + merged[n]).join('\n'), '合并筹码');
     }
     // 按月/按周命中：6 方案切换查看
     const track6MonthPlan = ref('top3');
