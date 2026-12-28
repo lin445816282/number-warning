@@ -5214,6 +5214,78 @@ table.data tr.warn td{background:var(--warnbg)}
         </div>
 
         <div class="card">
+          <div class="card-title">🌊 波色跟踪（最近2个不同色）
+            <button class="btn btn-sm" @click="loadWave2color()" style="float:right;padding:3px 10px;font-size:12px">🔄 手动更新</button>
+          </div>
+          <div style="font-size:11px;color:var(--ink2);margin-bottom:10px">规则：开奖前取最近波色，往前找第一个不同色组成「2色组合」，当天波色在组合内＝命中，始终买2色。</div>
+          <div v-if="wave2colorLoading" style="font-size:12px;color:#b8b0a0;padding:20px 0;text-align:center">加载中…</div>
+          <template v-else-if="wave2color">
+            <div v-if="wave2color.current" style="border:2px solid #3a6ea5;border-radius:10px;padding:12px;margin-bottom:12px;background:linear-gradient(135deg,#eef4fb,#fff)">
+              <div style="font-size:13px;font-weight:700;color:#3a6ea5;margin-bottom:6px">🎯 当前跟踪（{{ wave2color.current.period }} {{ wave2color.current.date }}）</div>
+              <div style="font-size:12px;color:var(--ink2);margin-bottom:6px">2色组合：<b style="color:#dc2626;font-size:14px">{{ wave2color.current.combo_label }}</b>（{{ wave2color.current.N }} 号）</div>
+              <div style="font-family:monospace;font-size:13px;color:var(--ink);line-height:1.7;margin-bottom:8px">{{ wave2color.current.nums.map(n=>pad(n)).join('.') }}</div>
+              <button class="btn" @click="copyWave2colorNums()" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:8px;cursor:pointer">📋 复制号码</button>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+              <div style="flex:1;min-width:90px;background:#fbfaf6;border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center">
+                <div style="font-size:18px;font-weight:800;color:var(--ink)">{{ wave2color.summary.hits }}/{{ wave2color.summary.total }}</div>
+                <div style="font-size:11px;color:var(--ink2)">命中/期数</div>
+              </div>
+              <div style="flex:1;min-width:90px;background:#fbfaf6;border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center">
+                <div style="font-size:18px;font-weight:800" :style="'color:'+(wave2color.summary.hit_rate>=67.3?'#16a34a':'#dc2626')">{{ wave2color.summary.hit_rate }}%</div>
+                <div style="font-size:11px;color:var(--ink2)">命中率（随机 67.3%）</div>
+              </div>
+              <div style="flex:1;min-width:90px;background:#fbfaf6;border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center">
+                <div style="font-size:18px;font-weight:800" :style="'color:'+(wave2color.summary.profit>=0?'#16a34a':'#dc2626')">{{ wave2color.summary.profit>=0?'+':'' }}{{ wave2color.summary.profit }}</div>
+                <div style="font-size:11px;color:var(--ink2)">累计盈亏</div>
+              </div>
+              <div style="flex:1;min-width:90px;background:#fbfaf6;border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center">
+                <div style="font-size:18px;font-weight:800" :style="'color:'+(wave2color.summary.roi>=0?'#16a34a':'#dc2626')">{{ wave2color.summary.roi }}%</div>
+                <div style="font-size:11px;color:var(--ink2)">ROI</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:8px">
+              <button class="btn btn-sm" :style="wave2colorView==='month'?'background:var(--warn);color:#fff':'background:transparent;color:var(--ink2)'" @click="wave2colorView='month'">📅 按月 ROI</button>
+              <button class="btn btn-sm" :style="wave2colorView==='week'?'background:var(--warn);color:#fff':'background:transparent;color:var(--ink2)'" @click="wave2colorView='week'">📅 按周 ROI</button>
+            </div>
+            <div class="table-scroll" style="max-height:280px;margin-bottom:12px">
+              <table class="data">
+                <thead><tr><th>{{ wave2colorView==='month'?'月份':'周' }}</th><th>命中/期数</th><th>命中率</th><th>盈亏</th><th>ROI</th></tr></thead>
+                <tbody>
+                  <tr v-for="m in wave2colorRows" :key="m.month || m.week">
+                    <td>{{ m.month || m.week }}</td>
+                    <td>{{ m.hits }}/{{ m.total }}</td>
+                    <td :style="'color:'+(m.hit_rate>=67.3?'#16a34a':'#dc2626')">{{ m.hit_rate }}%</td>
+                    <td :style="'color:'+(m.profit>=0?'#16a34a':'#dc2626')">{{ m.profit>=0?'+':'' }}{{ m.profit }}</td>
+                    <td :style="'color:'+(m.roi>=0?'#16a34a':'#dc2626')">{{ m.roi }}%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div style="font-size:12px;font-weight:600;margin:10px 0 6px">📋 跟踪记录（新→旧）</div>
+            <div class="table-scroll" style="max-height:400px">
+              <table class="data">
+                <thead><tr><th>日期</th><th>期</th><th>开奖</th><th>波色</th><th>2色组合</th><th>命中</th><th>买号</th><th>盈亏</th></tr></thead>
+                <tbody>
+                  <tr v-for="r in wave2colorRecordsReversed" :key="r.date">
+                    <td>{{ r.date }}</td>
+                    <td>{{ r.period }}</td>
+                    <td style="font-weight:700">{{ pad(r.open_num) }}</td>
+                    <td>{{ r.open_wave }}</td>
+                    <td style="color:#3a6ea5;font-weight:600">{{ r.combo_label }}</td>
+                    <td :style="r.hit?'color:#16a34a;font-weight:700':'color:#dc2626'">{{ r.hit ? '✓中' : '✗空' }}</td>
+                    <td>{{ r.N }}</td>
+                    <td :style="'color:'+(r.profit>=0?'#16a34a':'#dc2626')">{{ r.profit>=0?'+':'' }}{{ r.profit }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div style="font-size:11px;color:#b8b0a0;margin-top:6px">⚠️ 样本内回测 · 2色约覆盖 33/49≈67% · 47 赔率 &lt; 49 号结构负期望 · 仅作参考</div>
+          </template>
+          <div v-else style="font-size:12px;color:#b8b0a0;padding:20px 0;text-align:center">暂无数据</div>
+        </div>
+
+        <div class="card">
           <div class="card-title">📅 按月命中
             <select v-model="track6MonthPlan" style="margin-left:8px;padding:3px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
               <option value="top3">Top3号（共识）</option>
@@ -7669,7 +7741,7 @@ createApp({
       else if (cur.value === '/random9-2') loadRandom92();
       else if (cur.value === '/random9-3') loadRandom93();
       else if (cur.value === '/zodiac9track') loadZodiac9Track();
-      else if (cur.value === '/track6') loadTrack6();
+      else if (cur.value === '/track6') { loadTrack6(); loadWave2color(); }
       else if (cur.value === '/sizu') loadSizu();
       else if (cur.value === '/hittrend') loadHitTrend();
       else if (cur.value === '/numtrack') loadNumTrack();
@@ -10479,6 +10551,35 @@ createApp({
       const bet = track6BetNum.value;
       copyText(picks.map(n => pad(n)).join('.') + ' 各' + bet, '组合下单');
     }
+    // 波色跟踪（最近2个不同色）
+    const wave2color = ref(null);
+    const wave2colorLoading = ref(false);
+    const wave2colorView = ref('month');
+    async function loadWave2color() {
+      wave2colorLoading.value = true;
+      try {
+        wave2color.value = await api('GET', '/api/track6/wave2color');
+      } catch (e) {
+        wave2color.value = null;
+      }
+      wave2colorLoading.value = false;
+    }
+    const wave2colorRecordsReversed = computed(() => {
+      const r = wave2color.value ? wave2color.value.records : [];
+      return [...r].reverse();
+    });
+    const wave2colorRows = computed(() => {
+      const w = wave2color.value;
+      if (!w) return [];
+      return wave2colorView.value === 'month' ? (w.monthly || []) : (w.weekly || []);
+    });
+    function copyWave2colorNums() {
+      const w = wave2color.value;
+      const nums = w && w.current ? w.current.nums : [];
+      if (!nums.length) { toast('无号码'); return; }
+      const bet = track6BetNum.value;
+      copyText(nums.map(n => pad(n)).join('.') + ' 各' + bet, '波色号码');
+    }
     // 命中色卡走势 + AI 演算
     const track6ColorStrategy = ref('ge2');
     const track6Ai = ref('');
@@ -10551,7 +10652,7 @@ createApp({
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
       openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus,
       zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText, zodiac9Open, toggleZodiac9Record, zodiac9ExcludedOpen, toggleZodiac9Excluded,
-      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ChipPlans, track6Chips, track6ChipSelected, track6ChipPicks, copyTrack6Chips, copyTrack6ChipsMerged, track6MonthPlan, track6WeekPlan, track6MonthRows, track6WeekRows, track6PlanRank, track6GuidePlan, track6GuidePlanKey, track6GuidePicks, copyTrack6Guide, track6ComboPlans, track6ComboNames, track6ComboSelected, track6ComboPicks, track6ComboLabel, track6ComboStat, track6ComboCum, copyTrack6Combo, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
+      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ChipPlans, track6Chips, track6ChipSelected, track6ChipPicks, copyTrack6Chips, copyTrack6ChipsMerged, track6MonthPlan, track6WeekPlan, track6MonthRows, track6WeekRows, track6PlanRank, track6GuidePlan, track6GuidePlanKey, track6GuidePicks, copyTrack6Guide, track6ComboPlans, track6ComboNames, track6ComboSelected, track6ComboPicks, track6ComboLabel, track6ComboStat, track6ComboCum, copyTrack6Combo, wave2color, wave2colorLoading, wave2colorView, loadWave2color, wave2colorRecordsReversed, wave2colorRows, copyWave2colorNums, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
     };
   }
 }).mount('#app');

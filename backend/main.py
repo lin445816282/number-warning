@@ -7661,6 +7661,122 @@ def track6_overview(user=Header(None, alias="authorization")):
     return _compute_track6_vote()
 
 
+def _compute_wave2color():
+    """波色跟踪（最近2个不同色）：开奖前取最近波色，往前找第一个不同色组成2色组合跟踪。
+    当天波色在组合内=命中，始终买2色。盈亏：每号1元标准化，命中赚47−N、未中亏N。"""
+    db = get_db()
+    rows = db.execute("""
+        SELECT r.record_date, r.source_number, r.wave_color, m.period
+        FROM number_knowledge_record r
+        LEFT JOIN multi_group_summary m ON m.draw_date = r.record_date
+        WHERE r.status=1 AND r.source_number IS NOT NULL AND TRIM(r.source_number) != ''
+          AND r.wave_color IS NOT NULL AND r.wave_color != ''
+        ORDER BY r.record_date
+    """).fetchall()
+    latest = db.execute("SELECT draw_date, period FROM multi_group_summary ORDER BY draw_date DESC LIMIT 1").fetchone()
+    db.close()
+
+    records = []
+    for i in range(1, len(rows)):
+        prev_wave = rows[i - 1]["wave_color"]
+        second_wave = None
+        for j in range(i - 2, -1, -1):
+            wj = rows[j]["wave_color"]
+            if wj != prev_wave:
+                second_wave = wj
+                break
+        if second_wave is None:
+            continue
+        combo = sorted([prev_wave, second_wave])
+        nums = sorted(set(_WAVE.get(prev_wave, []) + _WAVE.get(second_wave, [])))
+        N = len(nums)
+        open_wave = rows[i]["wave_color"]
+        hit = open_wave in combo
+        profit = (47 - N) if hit else -N
+        records.append({
+            "date": rows[i]["record_date"],
+            "period": rows[i]["period"] or "",
+            "open_num": int(rows[i]["source_number"]),
+            "open_wave": open_wave,
+            "combo": combo,
+            "combo_label": "+".join(combo),
+            "hit": hit,
+            "N": N,
+            "profit": round(profit, 2),
+        })
+
+    # 当前跟踪（下一期待开）：最近波色 + 往前第一个不同色
+    current = None
+    if rows:
+        last_wave = rows[-1]["wave_color"]
+        second_wave = None
+        for j in range(len(rows) - 2, -1, -1):
+            wj = rows[j]["wave_color"]
+            if wj != last_wave:
+                second_wave = wj
+                break
+        if second_wave is not None:
+            combo = sorted([last_wave, second_wave])
+            nums = sorted(set(_WAVE.get(last_wave, []) + _WAVE.get(second_wave, [])))
+            current = {
+                "date": latest["draw_date"] if latest else "",
+                "period": latest["period"] if latest else "",
+                "combo": combo,
+                "combo_label": "+".join(combo),
+                "nums": nums,
+                "N": len(nums),
+            }
+
+    # 汇总 + 按月/按周
+    hits = sum(1 for r in records if r["hit"])
+    total = len(records)
+    profit_sum = round(sum(r["profit"] for r in records), 2)
+    total_bet = sum(r["N"] for r in records)
+
+    def _agg(mode):
+        agg = {}
+        for r in records:
+            if mode == "month":
+                key = r["date"][:7]
+            else:
+                dt = datetime.strptime(r["date"], "%Y-%m-%d")
+                key = (dt - timedelta(days=dt.weekday())).strftime("%Y-%m-%d")
+            b = agg.setdefault(key, {"hits": 0, "total": 0, "profit": 0.0, "bet": 0})
+            b["total"] += 1
+            b["bet"] += r["N"]
+            b["profit"] += r["profit"]
+            if r["hit"]:
+                b["hits"] += 1
+        label = "month" if mode == "month" else "week"
+        return [{
+            label: k, "hits": b["hits"], "total": b["total"],
+            "hit_rate": round(b["hits"] / b["total"] * 100, 1) if b["total"] else 0,
+            "profit": round(b["profit"], 2),
+            "roi": round(b["profit"] / b["bet"] * 100, 2) if b["bet"] else 0,
+        } for k, b in sorted(agg.items())]
+
+    return {
+        "current": current,
+        "records": records,  # 旧→新
+        "monthly": _agg("month"),
+        "weekly": _agg("week"),
+        "summary": {
+            "hits": hits, "total": total,
+            "hit_rate": round(hits / total * 100, 1) if total else 0,
+            "profit": profit_sum,
+            "roi": round(profit_sum / total_bet * 100, 2) if total_bet else 0,
+            "total_bet": total_bet,
+        },
+    }
+
+
+@app.get("/api/track6/wave2color")
+def track6_wave2color(user=Header(None, alias="authorization")):
+    """波色跟踪（最近2个不同色）概览。"""
+    require_user(user)
+    return _compute_wave2color()
+
+
 def _track6_ai_data(strategy="ge2"):
     """收集 6 组跟踪命中数据供 AI 分析：按方案统计每期命中 + 连中连亏 + 最近走势 + 号码投票热度。"""
     r = _compute_track6_vote()
