@@ -5108,6 +5108,27 @@ table.data tr.warn td{background:var(--warnbg)}
         </div>
 
         <div class="card" v-if="track6Latest">
+          <div class="card-title">🎰 筹码设置 · 一键复制<span style="font-size:11px;color:var(--ink2);font-weight:400;margin-left:8px">默认全选，可取消勾选</span></div>
+          <div style="font-size:12px;color:var(--ink2);margin-bottom:8px">6 个下单方案分别设「每号注数」，点底部按钮复制所有选中方案（格式「方案名：号码 各N」）：</div>
+          <div v-for="p in track6ChipPlans" :key="p.key" style="display:flex;align-items:center;gap:10px;margin-bottom:6px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fbfaf6">
+            <input type="checkbox" v-model="track6ChipSelected[p.key]" style="flex-shrink:0;width:16px;height:16px;cursor:pointer">
+            <div style="font-size:12px;font-weight:700;color:var(--ink);min-width:56px">{{ p.name }}</div>
+            <div style="font-family:monospace;font-size:12px;flex:1;line-height:1.5">
+              <template v-if="track6ChipPicks(p.key).length">
+                <span style="color:#dc2626;font-weight:700">{{ track6ChipPicks(p.key).map(n=>pad(n)).join('.') }}</span>
+                <span style="font-size:10px;color:#b8b0a0;margin-left:4px">（{{ track6ChipPicks(p.key).length }}号）</span>
+              </template>
+              <span v-else style="color:#b8b0a0">无号</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
+              <input v-model.number="track6Chips[p.key]" type="number" min="1" style="width:56px;padding:2px 6px;border:1px solid var(--line);border-radius:6px">
+              <span style="font-size:11px;color:var(--ink2)">元/号</span>
+            </div>
+          </div>
+          <button class="btn" @click="copyTrack6Chips()" style="margin-top:4px;padding:6px 14px;font-size:13px;background:var(--warn);color:#fff;border:none;border-radius:8px;cursor:pointer">📋 一键复制选中方案</button>
+        </div>
+
+        <div class="card" v-if="track6Latest">
           <div class="card-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">🎨 命中色卡走势 · AI 演算
             <select v-model="track6ColorStrategy" style="padding:4px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
               <option value="ge2">≥2票</option>
@@ -10233,6 +10254,34 @@ createApp({
       const bet = track6BetNum.value ? ' 各' + track6BetNum.value : '';
       copyText(s + bet, '号码');
     }
+    // 筹码设置：6 个下单方案分别设每号注数，默认全选，一键复制选中方案
+    const track6ChipPlans = [
+      { key: 'ge2', name: '≥2票' },
+      { key: 'ge3', name: '≥3票' },
+      { key: 'top5', name: 'Top5号' },
+      { key: 'top1', name: 'Top1号' },
+      { key: 'top3', name: 'Top3号' },
+      { key: 'top2', name: 'Top2号' },
+    ];
+    const track6Chips = reactive({ ge2: 10, ge3: 10, top5: 10, top1: 10, top3: 10, top2: 10 });
+    const track6ChipSelected = reactive({ ge2: true, ge3: true, top5: true, top1: true, top3: true, top2: true });
+    function track6ChipPicks(key) {
+      const latest = track6Latest.value;
+      return latest ? track6PicksOf(latest, key) : [];
+    }
+    function copyTrack6Chips() {
+      const latest = track6Latest.value;
+      if (!latest) { toast('无数据'); return; }
+      const lines = [];
+      for (const p of track6ChipPlans) {
+        if (!track6ChipSelected[p.key]) continue;
+        const picks = track6PicksOf(latest, p.key);
+        const bet = track6Chips[p.key] ? ' 各' + track6Chips[p.key] : '';
+        lines.push(p.name + '：' + (picks.length ? picks.map(n => pad(n)).join('.') + bet : '无号'));
+      }
+      if (!lines.length) { toast('未选中任何方案'); return; }
+      copyText(lines.join('\n'), '下单方案');
+    }
     // 命中色卡走势 + AI 演算
     const track6ColorStrategy = ref('ge2');
     const track6Ai = ref('');
@@ -10305,7 +10354,7 @@ createApp({
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
       openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus,
       zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText, zodiac9Open, toggleZodiac9Record, zodiac9ExcludedOpen, toggleZodiac9Excluded,
-      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
+      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ChipPlans, track6Chips, track6ChipSelected, track6ChipPicks, copyTrack6Chips, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
     };
   }
 }).mount('#app');
