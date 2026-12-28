@@ -7375,7 +7375,7 @@ TRACK6_SOURCES = [
     {"name": "金算三肖", "table": "multi_group_summary2", "col": "jinsuan_zodiac3", "kind": "zodiac"},
     {"name": "澳六三连肖二", "table": "multi_group_summary3", "col": "aoliu6_sanlian2", "kind": "zodiac"},
     {"name": "联盟六码", "table": "multi_group_summary3", "col": "lianmeng_codes6", "kind": "codes"},
-    {"name": "大三五肖", "table": "multi_group_summary3", "col": "dasan_zodiac5", "kind": "zodiac"},
+    {"name": "藏宝金牌4肖", "table": "multi_group_summary2", "col": "cangbao_jinpai_zodiac4", "kind": "zodiac"},
 ]
 
 
