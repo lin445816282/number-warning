@@ -5125,7 +5125,10 @@ table.data tr.warn td{background:var(--warnbg)}
               <span style="font-size:11px;color:var(--ink2)">元/号</span>
             </div>
           </div>
-          <button class="btn" @click="copyTrack6Chips()" style="margin-top:4px;padding:6px 14px;font-size:13px;background:var(--warn);color:#fff;border:none;border-radius:8px;cursor:pointer">📋 一键复制选中方案</button>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px">
+            <button class="btn" @click="copyTrack6Chips()" style="padding:6px 14px;font-size:13px;background:var(--warn);color:#fff;border:none;border-radius:8px;cursor:pointer">📋 一键复制选中方案</button>
+            <button class="btn" @click="copyTrack6ChipsMerged()" style="padding:6px 14px;font-size:13px;background:#3a6ea5;color:#fff;border:none;border-radius:8px;cursor:pointer">🔀 合并复制（相同号码注数叠加）</button>
+          </div>
         </div>
 
         <div class="card" v-if="track6Latest">
@@ -10282,6 +10285,26 @@ createApp({
       if (!lines.length) { toast('未选中任何方案'); return; }
       copyText(lines.join('\n'), '下单方案');
     }
+    // 合并复制：选中方案里相同号码的注数叠加，输出一份去重清单（号码升序，格式「XX各N」）
+    function copyTrack6ChipsMerged() {
+      const latest = track6Latest.value;
+      if (!latest) { toast('无数据'); return; }
+      const merged = {};
+      let any = false;
+      for (const p of track6ChipPlans) {
+        if (!track6ChipSelected[p.key]) continue;
+        const bet = track6Chips[p.key] || 0;
+        if (!bet) continue;
+        const picks = track6PicksOf(latest, p.key);
+        for (const n of picks) {
+          merged[n] = (merged[n] || 0) + bet;
+          any = true;
+        }
+      }
+      if (!any) { toast('未选中任何方案或注数为空'); return; }
+      const nums = Object.keys(merged).map(Number).sort((a, b) => a - b);
+      copyText(nums.map(n => pad(n) + '各' + merged[n]).join('.'), '合并筹码');
+    }
     // 命中色卡走势 + AI 演算
     const track6ColorStrategy = ref('ge2');
     const track6Ai = ref('');
@@ -10354,7 +10377,7 @@ createApp({
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
       openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus,
       zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText, zodiac9Open, toggleZodiac9Record, zodiac9ExcludedOpen, toggleZodiac9Excluded,
-      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ChipPlans, track6Chips, track6ChipSelected, track6ChipPicks, copyTrack6Chips, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
+      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ChipPlans, track6Chips, track6ChipSelected, track6ChipPicks, copyTrack6Chips, copyTrack6ChipsMerged, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
     };
   }
 }).mount('#app');
