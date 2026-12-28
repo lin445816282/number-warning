@@ -5158,12 +5158,22 @@ table.data tr.warn td{background:var(--warnbg)}
         </div>
 
         <div class="card">
-          <div class="card-title">📅 按月命中（共识 Top3 下单口径）</div>
+          <div class="card-title">📅 按月命中
+            <select v-model="track6MonthPlan" style="margin-left:8px;padding:3px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
+              <option value="top3">Top3号（共识）</option>
+              <option value="top2">Top2号</option>
+              <option value="top1">Top1号</option>
+              <option value="top5">Top5号</option>
+              <option value="ge2">≥2票</option>
+              <option value="ge3">≥3票</option>
+            </select>
+            <span style="font-size:11px;color:var(--ink2);font-weight:400;margin-left:4px">下单口径</span>
+          </div>
           <div class="table-scroll">
             <table class="data">
               <thead><tr><th>月份</th><th>命中/期数</th><th>命中率</th><th>盈亏</th><th>ROI</th></tr></thead>
               <tbody>
-                <tr v-for="m in track6.monthly" :key="m.month">
+                <tr v-for="m in track6MonthRows" :key="m.month">
                   <td>{{ m.month }}</td>
                   <td>{{ m.hits }}/{{ m.total }}</td>
                   <td :style="'color:'+(m.hit_rate>=13?'#16a34a':'#dc2626')">{{ m.hit_rate }}%</td>
@@ -5176,12 +5186,22 @@ table.data tr.warn td{background:var(--warnbg)}
         </div>
 
         <div class="card">
-          <div class="card-title">📅 按周命中（共识 Top3 下单口径 · 周一为周起点）</div>
+          <div class="card-title">📅 按周命中
+            <select v-model="track6WeekPlan" style="margin-left:8px;padding:3px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff">
+              <option value="top3">Top3号（共识）</option>
+              <option value="top2">Top2号</option>
+              <option value="top1">Top1号</option>
+              <option value="top5">Top5号</option>
+              <option value="ge2">≥2票</option>
+              <option value="ge3">≥3票</option>
+            </select>
+            <span style="font-size:11px;color:var(--ink2);font-weight:400;margin-left:4px">下单口径 · 周一为周起点</span>
+          </div>
           <div class="table-scroll" style="max-height:420px">
             <table class="data">
               <thead><tr><th>周</th><th>命中/期数</th><th>命中率</th><th>盈亏</th><th>ROI</th></tr></thead>
               <tbody>
-                <tr v-for="w in track6.weekly" :key="w.week">
+                <tr v-for="w in track6WeekRows" :key="w.week">
                   <td>{{ w.week }}</td>
                   <td>{{ w.hits }}/{{ w.total }}</td>
                   <td :style="'color:'+(w.hit_rate>=13?'#16a34a':'#dc2626')">{{ w.hit_rate }}%</td>
@@ -10305,6 +10325,19 @@ createApp({
       const nums = Object.keys(merged).map(Number).sort((a, b) => a - b);
       copyText(nums.map(n => pad(n) + '各' + merged[n]).join('.'), '合并筹码');
     }
+    // 按月/按周命中：6 方案切换查看
+    const track6MonthPlan = ref('top3');
+    const track6WeekPlan = ref('top3');
+    const track6MonthRows = computed(() => {
+      const by = track6.value.monthly_by_plan;
+      if (by && by[track6MonthPlan.value]) return by[track6MonthPlan.value];
+      return track6.value.monthly || [];
+    });
+    const track6WeekRows = computed(() => {
+      const by = track6.value.weekly_by_plan;
+      if (by && by[track6WeekPlan.value]) return by[track6WeekPlan.value];
+      return track6.value.weekly || [];
+    });
     // 命中色卡走势 + AI 演算
     const track6ColorStrategy = ref('ge2');
     const track6Ai = ref('');
@@ -10377,7 +10410,7 @@ createApp({
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
       openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus,
       zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText, zodiac9Open, toggleZodiac9Record, zodiac9ExcludedOpen, toggleZodiac9Excluded,
-      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ChipPlans, track6Chips, track6ChipSelected, track6ChipPicks, copyTrack6Chips, copyTrack6ChipsMerged, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
+      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ChipPlans, track6Chips, track6ChipSelected, track6ChipPicks, copyTrack6Chips, copyTrack6ChipsMerged, track6MonthPlan, track6WeekPlan, track6MonthRows, track6WeekRows, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
     };
   }
 }).mount('#app');

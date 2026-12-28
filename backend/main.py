@@ -7506,56 +7506,41 @@ def _compute_track6_vote():
         plans.append({"key": key, "name": name, **a})
     plans.sort(key=lambda p: -p["profit"])
 
-    # 按月聚合（共识 top3 下单口径）
-    monthly = {}
-    for r in records:
-        if r["open_num"] is None:
-            continue
-        picks = top_pick(3)(r["votes"])
-        if not picks:
-            continue
-        N = len(picks)
-        hit = r["open_num"] in picks
-        p = (47 - N) if hit else -N
-        m = r["date"][:7]
-        b = monthly.setdefault(m, {"hits": 0, "total": 0, "profit": 0.0, "bet": 0})
-        b["total"] += 1
-        b["bet"] += N
-        b["profit"] += p
-        if hit:
-            b["hits"] += 1
-    monthly_out = [{
-        "month": k, "hits": b["hits"], "total": b["total"],
-        "hit_rate": round(b["hits"] / b["total"] * 100, 1) if b["total"] else 0,
-        "profit": round(b["profit"], 2),
-        "roi": round(b["profit"] / b["bet"] * 100, 2) if b["bet"] else 0,
-    } for k, b in sorted(monthly.items())]
+    # 按月/按周聚合（6 方案各自下单口径，供前端切换查看）
+    def _period_agg(fn, mode):
+        agg = {}
+        for r in records:
+            if r["open_num"] is None:
+                continue
+            picks = fn(r["votes"])
+            if not picks:
+                continue
+            N = len(picks)
+            hit = r["open_num"] in picks
+            p = (47 - N) if hit else -N
+            if mode == "month":
+                key = r["date"][:7]
+            else:
+                dt = datetime.strptime(r["date"], "%Y-%m-%d")
+                key = (dt - timedelta(days=dt.weekday())).strftime("%Y-%m-%d")
+            b = agg.setdefault(key, {"hits": 0, "total": 0, "profit": 0.0, "bet": 0})
+            b["total"] += 1
+            b["bet"] += N
+            b["profit"] += p
+            if hit:
+                b["hits"] += 1
+        label = "month" if mode == "month" else "week"
+        return [{
+            label: k, "hits": b["hits"], "total": b["total"],
+            "hit_rate": round(b["hits"] / b["total"] * 100, 1) if b["total"] else 0,
+            "profit": round(b["profit"], 2),
+            "roi": round(b["profit"] / b["bet"] * 100, 2) if b["bet"] else 0,
+        } for k, b in sorted(agg.items())]
 
-    # 按周聚合（共识 top3 下单口径，周一为周起点）
-    weekly = {}
-    for r in records:
-        if r["open_num"] is None:
-            continue
-        picks = top_pick(3)(r["votes"])
-        if not picks:
-            continue
-        N = len(picks)
-        hit = r["open_num"] in picks
-        p = (47 - N) if hit else -N
-        dt = datetime.strptime(r["date"], "%Y-%m-%d")
-        wk = (dt - timedelta(days=dt.weekday())).strftime("%Y-%m-%d")
-        b = weekly.setdefault(wk, {"hits": 0, "total": 0, "profit": 0.0, "bet": 0})
-        b["total"] += 1
-        b["bet"] += N
-        b["profit"] += p
-        if hit:
-            b["hits"] += 1
-    weekly_out = [{
-        "week": k, "hits": b["hits"], "total": b["total"],
-        "hit_rate": round(b["hits"] / b["total"] * 100, 1) if b["total"] else 0,
-        "profit": round(b["profit"], 2),
-        "roi": round(b["profit"] / b["bet"] * 100, 2) if b["bet"] else 0,
-    } for k, b in sorted(weekly.items())]
+    monthly_by_plan = {key: _period_agg(fn, "month") for key, _, fn in PLANS}
+    weekly_by_plan = {key: _period_agg(fn, "week") for key, _, fn in PLANS}
+    monthly_out = monthly_by_plan["top3"]
+    weekly_out = weekly_by_plan["top3"]
 
     # 稳定性（各方案：连中连空 + 月度命中数序列 + 累计回撤）
     def _streak_analysis(fn):
@@ -7609,6 +7594,8 @@ def _compute_track6_vote():
         "plans": plans,
         "monthly": monthly_out,
         "weekly": weekly_out,
+        "monthly_by_plan": monthly_by_plan,
+        "weekly_by_plan": weekly_by_plan,
         "stability": stability,
     }
 
