@@ -10322,8 +10322,15 @@ createApp({
         }
       }
       if (!any) { toast('未选中任何方案或注数为空'); return; }
-      const nums = Object.keys(merged).map(Number).sort((a, b) => a - b);
-      copyText(nums.map(n => pad(n) + '各' + merged[n]).join('\n'), '合并筹码');
+      // 相同注数的号码归一组（点号连），组内号码升序，组间按注数降序，换行分隔
+      const groups = {};
+      for (const n of Object.keys(merged).map(Number)) {
+        const b = merged[n];
+        (groups[b] = groups[b] || []).push(n);
+      }
+      const bets = Object.keys(groups).map(Number).sort((a, b) => b - a);
+      const lines = bets.map(b => groups[b].sort((a, c) => a - c).map(n => pad(n)).join('.') + '各' + b);
+      copyText(lines.join('\n'), '合并筹码');
     }
     // 按月/按周命中：6 方案切换查看
     const track6MonthPlan = ref('top3');
