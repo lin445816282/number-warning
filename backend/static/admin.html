@@ -5217,12 +5217,12 @@ table.data tr.warn td{background:var(--warnbg)}
           <div class="card-title">🌊 波色跟踪（最近2个不同色）
             <button class="btn btn-sm" @click="loadWave2color()" style="float:right;padding:3px 10px;font-size:12px">🔄 手动更新</button>
           </div>
-          <div style="font-size:11px;color:var(--ink2);margin-bottom:10px">规则：开奖前取最近波色，往前找第一个不同色组成「2色组合」，当天波色在组合内＝命中，始终买2色。</div>
+          <div style="font-size:11px;color:var(--ink2);margin-bottom:10px">规则：最近波色 + 往前第一个不同色组成「2色组合」，再取「2色号码 ∩ 投票≥2票」的交叉号，仅下单交叉号。</div>
           <div v-if="wave2colorLoading" style="font-size:12px;color:#b8b0a0;padding:20px 0;text-align:center">加载中…</div>
           <template v-else-if="wave2color">
             <div v-if="wave2color.current" style="border:2px solid #3a6ea5;border-radius:10px;padding:12px;margin-bottom:12px;background:linear-gradient(135deg,#eef4fb,#fff)">
               <div style="font-size:13px;font-weight:700;color:#3a6ea5;margin-bottom:6px">🎯 当前跟踪（{{ wave2color.current.period }} {{ wave2color.current.date }}）</div>
-              <div style="font-size:12px;color:var(--ink2);margin-bottom:6px">2色组合：<b style="color:#dc2626;font-size:14px">{{ wave2color.current.combo_label }}</b>（{{ wave2color.current.N }} 号）</div>
+              <div style="font-size:12px;color:var(--ink2);margin-bottom:6px">2色组合：<b style="color:#3a6ea5;font-size:14px">{{ wave2color.current.combo_label }}</b> · 交叉号（≥2票）：<b style="color:#dc2626;font-size:14px">{{ wave2color.current.N }} 号</b></div>
               <div style="font-family:monospace;font-size:13px;color:var(--ink);line-height:1.7;margin-bottom:8px">{{ wave2color.current.nums.map(n=>pad(n)).join('.') }}</div>
               <button class="btn" @click="copyWave2colorNums()" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:8px;cursor:pointer">📋 复制号码</button>
             </div>
@@ -5232,8 +5232,8 @@ table.data tr.warn td{background:var(--warnbg)}
                 <div style="font-size:11px;color:var(--ink2)">命中/期数</div>
               </div>
               <div style="flex:1;min-width:90px;background:#fbfaf6;border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center">
-                <div style="font-size:18px;font-weight:800" :style="'color:'+(wave2color.summary.hit_rate>=67.3?'#16a34a':'#dc2626')">{{ wave2color.summary.hit_rate }}%</div>
-                <div style="font-size:11px;color:var(--ink2)">命中率（随机 67.3%）</div>
+                <div style="font-size:18px;font-weight:800" :style="'color:'+(wave2color.summary.hit_rate>=35?'#16a34a':'#dc2626')">{{ wave2color.summary.hit_rate }}%</div>
+                <div style="font-size:11px;color:var(--ink2)">命中率（随机约 35%）</div>
               </div>
               <div style="flex:1;min-width:90px;background:#fbfaf6;border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center">
                 <div style="font-size:18px;font-weight:800" :style="'color:'+(wave2color.summary.profit>=0?'#16a34a':'#dc2626')">{{ wave2color.summary.profit>=0?'+':'' }}{{ wave2color.summary.profit }}</div>
@@ -5255,7 +5255,7 @@ table.data tr.warn td{background:var(--warnbg)}
                   <tr v-for="m in wave2colorRows" :key="m.month || m.week">
                     <td>{{ m.month || m.week }}</td>
                     <td>{{ m.hits }}/{{ m.total }}</td>
-                    <td :style="'color:'+(m.hit_rate>=67.3?'#16a34a':'#dc2626')">{{ m.hit_rate }}%</td>
+                    <td :style="'color:'+(m.hit_rate>=35?'#16a34a':'#dc2626')">{{ m.hit_rate }}%</td>
                     <td :style="'color:'+(m.profit>=0?'#16a34a':'#dc2626')">{{ m.profit>=0?'+':'' }}{{ m.profit }}</td>
                     <td :style="'color:'+(m.roi>=0?'#16a34a':'#dc2626')">{{ m.roi }}%</td>
                   </tr>
@@ -5280,7 +5280,7 @@ table.data tr.warn td{background:var(--warnbg)}
                 </tbody>
               </table>
             </div>
-            <div style="font-size:11px;color:#b8b0a0;margin-top:6px">⚠️ 样本内回测 · 2色约覆盖 33/49≈67% · 47 赔率 &lt; 49 号结构负期望 · 仅作参考</div>
+            <div style="font-size:11px;color:#b8b0a0;margin-top:6px">⚠️ 样本内回测 · 交叉号≈17号 · 47 赔率 &lt; 49 号结构负期望 · 样本 103 期 · 仅作参考</div>
           </template>
           <div v-else style="font-size:12px;color:#b8b0a0;padding:20px 0;text-align:center">暂无数据</div>
         </div>

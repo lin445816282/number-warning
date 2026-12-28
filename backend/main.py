@@ -7662,8 +7662,12 @@ def track6_overview(user=Header(None, alias="authorization")):
 
 
 def _compute_wave2color():
-    """波色跟踪（最近2个不同色）：开奖前取最近波色，往前找第一个不同色组成2色组合跟踪。
-    当天波色在组合内=命中，始终买2色。盈亏：每号1元标准化，命中赚47−N、未中亏N。"""
+    """波色跟踪（最近2个不同色）× 号码投票（≥2票）交叉号：
+    2色组合 = 最近波色 + 往前第一个不同色；交叉号 = 2色号码 ∩ 投票≥2的号；仅下单交叉号。
+    盈亏：每号1元标准化，命中赚47−N、未中亏N。"""
+    track6 = _compute_track6_vote()
+    votes_by_date = {r["date"]: r["votes"] for r in track6["records"]}
+
     db = get_db()
     rows = db.execute("""
         SELECT r.record_date, r.source_number, r.wave_color, m.period
@@ -7688,24 +7692,30 @@ def _compute_wave2color():
         if second_wave is None:
             continue
         combo = sorted([prev_wave, second_wave])
-        nums = sorted(set(_WAVE.get(prev_wave, []) + _WAVE.get(second_wave, [])))
-        N = len(nums)
-        open_wave = rows[i]["wave_color"]
-        hit = open_wave in combo
+        combo_nums = set(_WAVE.get(prev_wave, []) + _WAVE.get(second_wave, []))
+        date = rows[i]["record_date"]
+        votes = votes_by_date.get(date, {})
+        cross = sorted([n for n in combo_nums if votes.get(n, 0) >= 2])
+        if not cross:
+            continue
+        N = len(cross)
+        open_num = int(rows[i]["source_number"])
+        hit = open_num in cross
         profit = (47 - N) if hit else -N
         records.append({
-            "date": rows[i]["record_date"],
+            "date": date,
             "period": rows[i]["period"] or "",
-            "open_num": int(rows[i]["source_number"]),
-            "open_wave": open_wave,
+            "open_num": open_num,
+            "open_wave": rows[i]["wave_color"],
             "combo": combo,
             "combo_label": "+".join(combo),
             "hit": hit,
             "N": N,
+            "cross_nums": cross,
             "profit": round(profit, 2),
         })
 
-    # 当前跟踪（下一期待开）：最近波色 + 往前第一个不同色
+    # 当前跟踪（下一期待开）：2色号码 ∩ 最新一期投票≥2 的交叉号
     current = None
     if rows:
         last_wave = rows[-1]["wave_color"]
@@ -7717,14 +7727,17 @@ def _compute_wave2color():
                 break
         if second_wave is not None:
             combo = sorted([last_wave, second_wave])
-            nums = sorted(set(_WAVE.get(last_wave, []) + _WAVE.get(second_wave, [])))
+            combo_nums = set(_WAVE.get(last_wave, []) + _WAVE.get(second_wave, []))
+            latest_date = latest["draw_date"] if latest else ""
+            votes = votes_by_date.get(latest_date, {})
+            cross = sorted([n for n in combo_nums if votes.get(n, 0) >= 2])
             current = {
-                "date": latest["draw_date"] if latest else "",
+                "date": latest_date,
                 "period": latest["period"] if latest else "",
                 "combo": combo,
                 "combo_label": "+".join(combo),
-                "nums": nums,
-                "N": len(nums),
+                "nums": cross,
+                "N": len(cross),
             }
 
     # 汇总 + 按月/按周
