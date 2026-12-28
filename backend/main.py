@@ -7594,6 +7594,49 @@ def _compute_track6_vote():
 
     stability = [{"key": key, "name": name, **_streak_analysis(fn)} for key, name, fn in PLANS]
 
+    # 组合回测：所有方案组合（并集号码）的收益/回撤比，供「组合下单」指导
+    import itertools as _it
+    _plan_names = {key: name for key, name, _ in PLANS}
+    _plan_fns = {key: fn for key, _, fn in PLANS}
+    _plan_keys = [key for key, _, _ in PLANS]
+    combos = []
+    for _rsize in range(2, len(_plan_keys) + 1):
+        for _subset in _it.combinations(_plan_keys, _rsize):
+            _cum = 0.0
+            _peak = 0.0
+            _max_dd = 0.0
+            _hits = _total = 0
+            for r in records:
+                if r["open_num"] is None:
+                    continue
+                _picks = set()
+                for _k in _subset:
+                    _picks.update(_plan_fns[_k](r["votes"]))
+                if not _picks:
+                    continue
+                _N = len(_picks)
+                _hit = r["open_num"] in _picks
+                _p = (47 - _N) if _hit else -_N
+                _cum += _p
+                _total += 1
+                if _hit:
+                    _hits += 1
+                _peak = max(_peak, _cum)
+                _max_dd = max(_max_dd, _peak - _cum)
+            combos.append({
+                "keys": list(_subset),
+                "name": " + ".join(_plan_names[k] for k in _subset),
+                "cum_pnl": round(_cum, 2),
+                "max_drawdown": round(_max_dd, 2),
+                "ratio": round(_cum / _max_dd, 2) if _max_dd > 0 else None,
+                "hit_rate": round(_hits / _total * 100, 1) if _total else 0,
+                "total": _total,
+            })
+    def _ratio_key(c):
+        r = c["ratio"]
+        return float("inf") if r is None else r
+    combos.sort(key=lambda c: (-_ratio_key(c), -c["cum_pnl"]))
+
     return {
         "sources": [s["name"] for s in TRACK6_SOURCES],
         "start_date": all_dates[0] if all_dates else "",
@@ -7607,6 +7650,7 @@ def _compute_track6_vote():
         "monthly_by_plan": monthly_by_plan,
         "weekly_by_plan": weekly_by_plan,
         "stability": stability,
+        "combos": combos,
     }
 
 

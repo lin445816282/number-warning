@@ -5166,6 +5166,23 @@ table.data tr.warn td{background:var(--warnbg)}
             <span style="font-family:monospace;font-size:13px;color:#dc2626;font-weight:700">{{ track6GuidePicks.map(n=>pad(n)).join('.') || '无号' }}</span>
             <button class="btn" @click="copyTrack6Guide()" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:8px;cursor:pointer">📋 按此方案下单</button>
           </div>
+          <div style="margin-top:10px;border-top:1px dashed var(--line);padding-top:10px">
+            <div style="font-size:12px;font-weight:600;margin-bottom:6px">🔀 组合下单（并集号码，可提高收益/回撤比）</div>
+            <div style="font-size:11px;color:var(--ink2);margin-bottom:6px">勾选方案组合（默认最优 ≥3票+Top1号，收益/回撤 13.24）：</div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+              <label v-for="k in track6ComboPlans" :key="k" style="font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer">
+                <input type="checkbox" v-model="track6ComboSelected[k]" style="width:14px;height:14px;cursor:pointer">{{ track6ComboNames[k] }}
+              </label>
+            </div>
+            <div style="font-size:11px;color:var(--ink2);margin-bottom:6px">
+              当前组合：<b style="color:var(--ink)">{{ track6ComboLabel }}</b>
+              <span v-if="track6ComboStat" style="color:#16a34a;font-weight:700">（历史收益/回撤 {{ track6ComboStat }} · 累计 {{ track6ComboCum>=0?'+':'' }}{{ track6ComboCum }} 元）</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span style="font-family:monospace;font-size:13px;color:#dc2626;font-weight:700">{{ track6ComboPicks.map(n=>pad(n)).join('.') || '无号' }}</span>
+              <button class="btn" @click="copyTrack6Combo()" style="padding:4px 12px;font-size:12px;background:#3a6ea5;color:#fff;border:none;border-radius:8px;cursor:pointer">📋 复制组合下单</button>
+            </div>
+          </div>
         </div>
 
         <div class="card" v-if="track6Latest">
@@ -10417,6 +10434,49 @@ createApp({
       const bet = track6Chips[track6GuidePlanKey.value] || track6BetNum.value;
       copyText(picks.map(n => pad(n)).join('.') + ' 各' + bet, '指导下单');
     }
+    // 组合下单：多方案并集号码，可提高收益/回撤比
+    const track6ComboPlans = ['ge2', 'ge3', 'top5', 'top1', 'top3', 'top2'];
+    const track6ComboNames = { ge2: '≥2票', ge3: '≥3票', top5: 'Top5号', top1: 'Top1号', top3: 'Top3号', top2: 'Top2号' };
+    const track6ComboSelected = reactive({ ge2: false, ge3: true, top5: false, top1: true, top3: false, top2: false });
+    const track6ComboPicks = computed(() => {
+      const latest = track6Latest.value;
+      if (!latest) return [];
+      const s = new Set();
+      for (const k of track6ComboPlans) {
+        if (track6ComboSelected[k]) track6PicksOf(latest, k).forEach(n => s.add(n));
+      }
+      return [...s].sort((a, b) => a - b);
+    });
+    const track6ComboLabel = computed(() => {
+      const sel = track6ComboPlans.filter(k => track6ComboSelected[k]).map(k => track6ComboNames[k]);
+      return sel.length ? sel.join(' + ') : '（未勾选）';
+    });
+    const track6ComboStat = computed(() => {
+      const combos = track6.value.combos || [];
+      const selKeys = track6ComboPlans.filter(k => track6ComboSelected[k]);
+      if (selKeys.length < 2) return null;
+      const hit = combos.find(c => {
+        const ck = c.keys || [];
+        return ck.length === selKeys.length && selKeys.every(k => ck.includes(k));
+      });
+      return hit ? (hit.ratio == null ? '∞' : hit.ratio.toFixed(2)) : null;
+    });
+    const track6ComboCum = computed(() => {
+      const combos = track6.value.combos || [];
+      const selKeys = track6ComboPlans.filter(k => track6ComboSelected[k]);
+      if (selKeys.length < 2) return null;
+      const hit = combos.find(c => {
+        const ck = c.keys || [];
+        return ck.length === selKeys.length && selKeys.every(k => ck.includes(k));
+      });
+      return hit ? hit.cum_pnl : null;
+    });
+    function copyTrack6Combo() {
+      const picks = track6ComboPicks.value;
+      if (!picks.length) { toast('未勾选方案或无号'); return; }
+      const bet = track6BetNum.value;
+      copyText(picks.map(n => pad(n)).join('.') + ' 各' + bet, '组合下单');
+    }
     // 命中色卡走势 + AI 演算
     const track6ColorStrategy = ref('ge2');
     const track6Ai = ref('');
@@ -10489,7 +10549,7 @@ createApp({
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
       openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus,
       zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText, zodiac9Open, toggleZodiac9Record, zodiac9ExcludedOpen, toggleZodiac9Excluded,
-      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ChipPlans, track6Chips, track6ChipSelected, track6ChipPicks, copyTrack6Chips, copyTrack6ChipsMerged, track6MonthPlan, track6WeekPlan, track6MonthRows, track6WeekRows, track6PlanRank, track6GuidePlan, track6GuidePlanKey, track6GuidePicks, copyTrack6Guide, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
+      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ChipPlans, track6Chips, track6ChipSelected, track6ChipPicks, copyTrack6Chips, copyTrack6ChipsMerged, track6MonthPlan, track6WeekPlan, track6MonthRows, track6WeekRows, track6PlanRank, track6GuidePlan, track6GuidePlanKey, track6GuidePicks, copyTrack6Guide, track6ComboPlans, track6ComboNames, track6ComboSelected, track6ComboPicks, track6ComboLabel, track6ComboStat, track6ComboCum, copyTrack6Combo, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
     };
   }
 }).mount('#app');
