@@ -5072,10 +5072,12 @@ table.data tr.warn td{background:var(--warnbg)}
 
         <div class="card" v-if="track6Latest">
           <div class="card-title">🗳️ 当天号码梳理（{{ track6Latest.date }} {{ track6Latest.period }}）<span v-if="track6Latest.pending" style="color:#dc2626">待开奖</span><span v-else style="color:#16a34a">已开 {{ pad(track6Latest.open_num) }}</span></div>
+          <div style="font-size:12px;color:var(--ink2);margin-bottom:8px">每号注数 <input v-model.number="track6BetNum" type="number" min="1" style="width:64px;padding:2px 6px;border:1px solid var(--line);border-radius:6px;margin:0 6px"> 元 · 复制格式「号码 各N」</div>
           <div style="font-size:12px;color:var(--ink2);margin-bottom:8px">6 来源各自预测号码（生肖组已转号码）：</div>
           <div v-for="name in track6.sources" :key="name" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:6px;background:#fbfaf6">
             <div style="font-size:11px;color:var(--ink2);margin-bottom:4px">{{ name }}（{{ (track6Latest.source_nums[name]||[]).length }}号）
               <span v-if="!track6Latest.pending" :style="'color:'+(track6Latest.source_hits[name]?'#16a34a':'#dc2626')+';font-weight:700'">{{ track6Latest.source_hits[name] ? ' ✓命中' : ' ✗未中' }}</span>
+              <button class="btn btn-sm" @click="copyTrack6Nums(track6Latest.source_nums[name])" style="float:right;padding:2px 8px;font-size:11px">📋 复制</button>
             </div>
             <div style="font-family:monospace;font-size:13px">
               <template v-for="(n,i) in (track6Latest.source_nums[name]||[])" :key="n">
@@ -5085,13 +5087,17 @@ table.data tr.warn td{background:var(--warnbg)}
             </div>
           </div>
           <div style="margin-top:10px;border-top:1px dashed var(--line);padding-top:10px">
-            <div style="font-size:12px;color:var(--ink2);margin-bottom:4px">共识号码（得票降序，≥2票标红）：</div>
+            <div style="font-size:12px;color:var(--ink2);margin-bottom:4px">共识号码（得票降序，≥2票标红）：
+              <button class="btn btn-sm" @click="copyTrack6Nums(track6Latest.consensus)" style="padding:2px 8px;font-size:11px;margin-left:6px">📋 复制</button>
+            </div>
             <div style="font-family:monospace;font-size:13px;line-height:1.8">
               <template v-for="(n,i) in track6Latest.consensus" :key="n">
                 <span v-if="i>0">.</span><span :style="track6Latest.votes[n]>=2?'color:#dc2626;font-weight:800':'color:var(--ink)'">{{ pad(n) }}<span style="font-size:10px;color:#b8b0a0">({{ track6Latest.votes[n] }})</span></span>
               </template>
             </div>
-            <div style="font-size:11px;color:#b8b0a0;margin-top:4px">推荐下单 = Top3 共识：<b style="color:#dc2626">{{ track6Top3.map(n=>pad(n)).join('.') }}</b>（每号1元）</div>
+            <div style="font-size:11px;color:#b8b0a0;margin-top:4px">推荐下单 = Top3 共识：<b style="color:#dc2626">{{ track6Top3.map(n=>pad(n)).join('.') }}</b>
+              <button class="btn btn-sm" @click="copyTrack6Nums(track6Top3)" style="padding:2px 8px;font-size:11px;margin-left:6px">📋 复制</button>
+            </div>
           </div>
         </div>
 
@@ -10170,6 +10176,14 @@ createApp({
       const avg = totalN ? totalHits / totalN : 0;
       return m.hits / m.total >= avg ? 'color:#16a34a;font-weight:700' : 'color:#dc2626';
     }
+    // 复制（带每号注数，格式「01.21 各10」）
+    const track6BetNum = ref(10);
+    function copyTrack6Nums(nums) {
+      if (!nums || !nums.length) { toast('无号码'); return; }
+      const s = nums.map(n => pad(n)).join('.');
+      const bet = track6BetNum.value ? ' 各' + track6BetNum.value : '';
+      copyText(s + bet, '号码');
+    }
 
     return {
       token, user, role, menus, cur, loginForm, logging, isAdmin, canOperate,
@@ -10194,7 +10208,7 @@ createApp({
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
       openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus,
       zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText, zodiac9Open, toggleZodiac9Record, zodiac9ExcludedOpen, toggleZodiac9Excluded,
-      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle
+      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums
     };
   }
 }).mount('#app');
