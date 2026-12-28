@@ -5087,13 +5087,19 @@ table.data tr.warn td{background:var(--warnbg)}
             </div>
           </div>
           <div style="margin-top:10px;border-top:1px dashed var(--line);padding-top:10px">
-            <div style="font-size:12px;color:var(--ink2);margin-bottom:4px">共识号码（得票降序，≥2票标红）：
-              <button class="btn btn-sm" @click="copyTrack6Nums(track6Latest.consensus)" style="padding:2px 8px;font-size:11px;margin-left:6px">📋 复制</button>
-            </div>
-            <div style="font-family:monospace;font-size:13px;line-height:1.8">
-              <template v-for="(n,i) in track6Latest.consensus" :key="n">
-                <span v-if="i>0">.</span><span :style="track6Latest.votes[n]>=2?'color:#dc2626;font-weight:800':'color:var(--ink)'">{{ pad(n) }}<span style="font-size:10px;color:#b8b0a0">({{ track6Latest.votes[n] }})</span></span>
-              </template>
+            <div style="font-size:12px;color:var(--ink2);margin-bottom:8px">共识号码（得票降序，按需选择复制）：</div>
+            <div v-for="tier in track6ConsensusTiers" :key="tier.label" style="display:flex;align-items:center;gap:10px;margin-bottom:6px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fbfaf6">
+              <div style="font-size:12px;font-weight:700;color:var(--ink);min-width:44px">{{ tier.label }}</div>
+              <div style="font-family:monospace;font-size:13px;flex:1;line-height:1.6">
+                <template v-if="tier.nums.length">
+                  <template v-for="(n,i) in tier.nums" :key="n">
+                    <span v-if="i>0">.</span><span style="color:#dc2626;font-weight:800">{{ pad(n) }}</span>
+                  </template>
+                  <span style="font-size:10px;color:#b8b0a0;margin-left:6px">（{{ tier.nums.length }}号）</span>
+                </template>
+                <span v-else style="color:#b8b0a0">无</span>
+              </div>
+              <button class="btn btn-sm" @click="copyTrack6Nums(tier.nums)" style="padding:2px 10px;font-size:11px;flex-shrink:0">📋 复制</button>
             </div>
             <div style="font-size:11px;color:#b8b0a0;margin-top:4px">推荐下单 = Top3 共识：<b style="color:#dc2626">{{ track6Top3.map(n=>pad(n)).join('.') }}</b>
               <button class="btn btn-sm" @click="copyTrack6Nums(track6Top3)" style="padding:2px 8px;font-size:11px;margin-left:6px">📋 复制</button>
@@ -10170,6 +10176,23 @@ createApp({
       return recs.length ? recs[recs.length - 1] : null;
     });
     const track6Top3 = computed(() => track6Latest.value ? (track6Latest.value.consensus || []).slice(0, 3) : []);
+    // 共识号码按票数分四档（≥2/≥3/≥4/≥5），每档得票降序，可分别复制
+    const track6ConsensusTiers = computed(() => {
+      const latest = track6Latest.value;
+      if (!latest) return [];
+      const votes = latest.votes || {};
+      return [
+        { label: '≥2票', min: 2 },
+        { label: '≥3票', min: 3 },
+        { label: '≥4票', min: 4 },
+        { label: '≥5票', min: 5 },
+      ].map(t => ({
+        label: t.label,
+        nums: Object.keys(votes).map(Number)
+          .filter(n => votes[n] >= t.min)
+          .sort((a, b) => (votes[b] - votes[a]) || (a - b)),
+      }));
+    });
     const track6RecordsReversed = computed(() => [...(track6.value.records || [])].reverse());
     const track6BestRoiKey = computed(() => {
       const plans = track6.value.plans || [];
@@ -10282,7 +10305,7 @@ createApp({
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
       openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus,
       zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText, zodiac9Open, toggleZodiac9Record, zodiac9ExcludedOpen, toggleZodiac9Excluded,
-      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
+      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
     };
   }
 }).mount('#app');
