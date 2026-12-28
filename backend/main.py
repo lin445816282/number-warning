@@ -7531,6 +7531,74 @@ def _compute_track6_vote():
         "roi": round(b["profit"] / b["bet"] * 100, 2) if b["bet"] else 0,
     } for k, b in sorted(monthly.items())]
 
+    # 按周聚合（共识 top3 下单口径，周一为周起点）
+    weekly = {}
+    for r in records:
+        if r["open_num"] is None:
+            continue
+        picks = top_pick(3)(r["votes"])
+        if not picks:
+            continue
+        N = len(picks)
+        hit = r["open_num"] in picks
+        p = (47 - N) if hit else -N
+        dt = datetime.strptime(r["date"], "%Y-%m-%d")
+        wk = (dt - timedelta(days=dt.weekday())).strftime("%Y-%m-%d")
+        b = weekly.setdefault(wk, {"hits": 0, "total": 0, "profit": 0.0, "bet": 0})
+        b["total"] += 1
+        b["bet"] += N
+        b["profit"] += p
+        if hit:
+            b["hits"] += 1
+    weekly_out = [{
+        "week": k, "hits": b["hits"], "total": b["total"],
+        "hit_rate": round(b["hits"] / b["total"] * 100, 1) if b["total"] else 0,
+        "profit": round(b["profit"], 2),
+        "roi": round(b["profit"] / b["bet"] * 100, 2) if b["bet"] else 0,
+    } for k, b in sorted(weekly.items())]
+
+    # 稳定性（各方案：连中连空 + 月度命中数序列 + 累计回撤）
+    def _streak_analysis(fn):
+        hit_streak = miss_streak = cur_hit = cur_miss = 0
+        monthly_count = {}
+        cum = 0.0
+        peak = 0.0
+        max_dd = 0.0
+        for r in records:
+            if r["open_num"] is None:
+                continue
+            picks = fn(r["votes"])
+            if not picks:
+                continue
+            N = len(picks)
+            hit = r["open_num"] in picks
+            p = (47 - N) if hit else -N
+            cum += p
+            peak = max(peak, cum)
+            max_dd = max(max_dd, peak - cum)
+            m = r["date"][:7]
+            b = monthly_count.setdefault(m, [0, 0])
+            b[1] += 1
+            if hit:
+                b[0] += 1
+                cur_hit += 1
+                cur_miss = 0
+                hit_streak = max(hit_streak, cur_hit)
+            else:
+                cur_miss += 1
+                cur_hit = 0
+                miss_streak = max(miss_streak, cur_miss)
+        months = sorted(monthly_count.keys())
+        return {
+            "max_hit_streak": hit_streak,
+            "max_miss_streak": miss_streak,
+            "max_drawdown": round(max_dd, 2),
+            "cum_pnl": round(cum, 2),
+            "monthly": [{"month": m, "hits": monthly_count[m][0], "total": monthly_count[m][1]} for m in months],
+        }
+
+    stability = [{"key": key, "name": name, **_streak_analysis(fn)} for key, name, fn in PLANS]
+
     return {
         "sources": [s["name"] for s in TRACK6_SOURCES],
         "start_date": all_dates[0] if all_dates else "",
@@ -7540,6 +7608,8 @@ def _compute_track6_vote():
         "records": records,
         "plans": plans,
         "monthly": monthly_out,
+        "weekly": weekly_out,
+        "stability": stability,
     }
 
 

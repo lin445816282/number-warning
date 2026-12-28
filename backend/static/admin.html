@@ -5050,6 +5050,26 @@ table.data tr.warn td{background:var(--warnbg)}
           <div style="font-size:11px;color:#b8b0a0;margin-top:6px">⚠️ 样本内回测 · 47赔率&lt;49号结构负期望 · 仅作参考，勿当稳赚</div>
         </div>
 
+        <div class="card">
+          <div class="card-title">📈 稳定性（连中连空 + 月度命中波动）</div>
+          <div class="table-scroll">
+            <table class="data">
+              <thead><tr><th>方案</th><th>连中</th><th>连空</th><th>最大回撤</th><th>累计盈亏</th><th v-for="mm in track6StabMonths" :key="mm">{{ mm.slice(5) }}</th></tr></thead>
+              <tbody>
+                <tr v-for="s in track6.stability" :key="s.key">
+                  <td style="font-weight:600">{{ s.name }}</td>
+                  <td style="color:#16a34a;font-weight:700">{{ s.max_hit_streak }}</td>
+                  <td :style="'color:'+(s.max_miss_streak>=15?'#dc2626':(s.max_miss_streak>=8?'#b45309':'#16a34a'))+';font-weight:700'">{{ s.max_miss_streak }}</td>
+                  <td>{{ s.max_drawdown }}</td>
+                  <td :style="'color:'+(s.cum_pnl>=0?'#16a34a':'#dc2626')">{{ s.cum_pnl>=0?'+':'' }}{{ s.cum_pnl }}</td>
+                  <td v-for="mm in track6StabMonths" :key="mm" :style="stabCellStyle(s, mm)">{{ stabCellText(s, mm) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="font-size:11px;color:#b8b0a0;margin-top:6px">连空越长越跳脱；月度命中「命中/期数」高于该方案平均标绿、低于标红。Top系列连空普遍 20~36 期，是最大跳脱点。</div>
+        </div>
+
         <div class="card" v-if="track6Latest">
           <div class="card-title">🗳️ 当天号码梳理（{{ track6Latest.date }} {{ track6Latest.period }}）<span v-if="track6Latest.pending" style="color:#dc2626">待开奖</span><span v-else style="color:#16a34a">已开 {{ pad(track6Latest.open_num) }}</span></div>
           <div style="font-size:12px;color:var(--ink2);margin-bottom:8px">6 来源各自预测号码（生肖组已转号码）：</div>
@@ -5087,6 +5107,24 @@ table.data tr.warn td{background:var(--warnbg)}
                   <td :style="'color:'+(m.hit_rate>=13?'#16a34a':'#dc2626')">{{ m.hit_rate }}%</td>
                   <td :style="'color:'+(m.profit>=0?'#16a34a':'#dc2626')">{{ m.profit>=0?'+':'' }}{{ m.profit }}</td>
                   <td :style="'color:'+(m.roi>=0?'#16a34a':'#dc2626')">{{ m.roi }}%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📅 按周命中（共识 Top3 下单口径 · 周一为周起点）</div>
+          <div class="table-scroll" style="max-height:420px">
+            <table class="data">
+              <thead><tr><th>周</th><th>命中/期数</th><th>命中率</th><th>盈亏</th><th>ROI</th></tr></thead>
+              <tbody>
+                <tr v-for="w in track6.weekly" :key="w.week">
+                  <td>{{ w.week }}</td>
+                  <td>{{ w.hits }}/{{ w.total }}</td>
+                  <td :style="'color:'+(w.hit_rate>=13?'#16a34a':'#dc2626')">{{ w.hit_rate }}%</td>
+                  <td :style="'color:'+(w.profit>=0?'#16a34a':'#dc2626')">{{ w.profit>=0?'+':'' }}{{ w.profit }}</td>
+                  <td :style="'color:'+(w.roi>=0?'#16a34a':'#dc2626')">{{ w.roi }}%</td>
                 </tr>
               </tbody>
             </table>
@@ -10112,6 +10150,26 @@ createApp({
       if (!r || !r.consensus) return [];
       return r.consensus.slice(0, 3).map(n => pad(n));
     }
+    // 稳定性：月度命中矩阵
+    const track6StabMonths = computed(() => {
+      const months = new Set();
+      for (const s of (track6.value.stability || [])) {
+        for (const m of s.monthly) months.add(m.month);
+      }
+      return [...months].sort();
+    });
+    function stabCellText(s, mm) {
+      const m = (s.monthly || []).find(x => x.month === mm);
+      return m ? `${m.hits}/${m.total}` : '—';
+    }
+    function stabCellStyle(s, mm) {
+      const m = (s.monthly || []).find(x => x.month === mm);
+      if (!m || !m.total) return 'color:#b8b0a0';
+      const totalHits = (s.monthly || []).reduce((a, x) => a + x.hits, 0);
+      const totalN = (s.monthly || []).reduce((a, x) => a + x.total, 0);
+      const avg = totalN ? totalHits / totalN : 0;
+      return m.hits / m.total >= avg ? 'color:#16a34a;font-weight:700' : 'color:#dc2626';
+    }
 
     return {
       token, user, role, menus, cur, loginForm, logging, isAdmin, canOperate,
@@ -10136,7 +10194,7 @@ createApp({
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
       openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus,
       zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText, zodiac9Open, toggleZodiac9Record, zodiac9ExcludedOpen, toggleZodiac9Excluded,
-      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6RecordsReversed, track6BestRoiKey, track6Top3Of
+      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle
     };
   }
 }).mount('#app');
