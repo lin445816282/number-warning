@@ -5226,6 +5226,16 @@ table.data tr.warn td{background:var(--warnbg)}
               <div style="font-family:monospace;font-size:13px;color:var(--ink);line-height:1.7;margin-bottom:8px">{{ wave2color.current.nums.map(n=>pad(n)).join('.') }}</div>
               <button class="btn" @click="copyWave2colorNums()" style="padding:4px 12px;font-size:12px;background:var(--warn);color:#fff;border:none;border-radius:8px;cursor:pointer">📋 复制号码</button>
             </div>
+            <div style="font-size:12px;font-weight:600;margin:0 0 6px">🎨 命中/空走势色卡（双波×≥2票交叉号）</div>
+            <div v-for="m in wave2colorColorByMonth" :key="m.month" style="margin-bottom:8px">
+              <div style="font-size:11px;color:var(--ink2);font-weight:600;margin-bottom:3px;font-family:Roboto Mono,monospace">{{ m.month }}（{{ m.items.length }} 期 · 中 {{ m.hitCount }}）</div>
+              <div style="display:flex;gap:4px;flex-wrap:wrap">
+                <div v-for="s in m.items" :key="s.date" :title="s.period+' '+s.date+' 开'+pad(s.open_num)+' '+(s.hit?'✓中':'✗空')+' 买'+s.N+'号'" :style="s.hit?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff'" style="min-width:24px;height:24px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;padding:0 3px;cursor:default">
+                  {{ s.hit ? '中' : '空' }}
+                </div>
+              </div>
+            </div>
+            <div style="font-size:11px;color:var(--ink2);margin-bottom:10px"><span style="color:#16a34a">■命中</span> <span style="color:#dc2626">■未中</span> · 共 {{ (wave2color && wave2color.records || []).length }} 期（旧→新，按月份分组）</div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
               <div style="flex:1;min-width:90px;background:#fbfaf6;border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center">
                 <div style="font-size:18px;font-weight:800;color:var(--ink)">{{ wave2color.summary.hits }}/{{ wave2color.summary.total }}</div>
@@ -10580,6 +10590,21 @@ createApp({
       const bet = track6BetNum.value;
       copyText(nums.map(n => pad(n)).join('.') + ' 各' + bet, '波色号码');
     }
+    const wave2colorColorByMonth = computed(() => {
+      const recs = wave2color.value ? wave2color.value.records : [];
+      const groups = [];
+      let cur = null;
+      for (const r of recs) {
+        const month = r.date.slice(0, 7);
+        if (!cur || cur.month !== month) {
+          cur = { month, items: [], hitCount: 0 };
+          groups.push(cur);
+        }
+        cur.items.push(r);
+        if (r.hit) cur.hitCount++;
+      }
+      return groups;
+    });
     // 命中色卡走势 + AI 演算
     const track6ColorStrategy = ref('ge2');
     const track6Ai = ref('');
@@ -10652,7 +10677,7 @@ createApp({
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
       openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus,
       zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText, zodiac9Open, toggleZodiac9Record, zodiac9ExcludedOpen, toggleZodiac9Excluded,
-      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ChipPlans, track6Chips, track6ChipSelected, track6ChipPicks, copyTrack6Chips, copyTrack6ChipsMerged, track6MonthPlan, track6WeekPlan, track6MonthRows, track6WeekRows, track6PlanRank, track6GuidePlan, track6GuidePlanKey, track6GuidePicks, copyTrack6Guide, track6ComboPlans, track6ComboNames, track6ComboSelected, track6ComboPicks, track6ComboLabel, track6ComboStat, track6ComboCum, copyTrack6Combo, wave2color, wave2colorLoading, wave2colorView, loadWave2color, wave2colorRecordsReversed, wave2colorRows, copyWave2colorNums, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
+      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6ConsensusTiers, track6RecordsReversed, track6BestRoiKey, track6Top3Of, track6StabMonths, stabCellText, stabCellStyle, track6BetNum, copyTrack6Nums, track6ChipPlans, track6Chips, track6ChipSelected, track6ChipPicks, copyTrack6Chips, copyTrack6ChipsMerged, track6MonthPlan, track6WeekPlan, track6MonthRows, track6WeekRows, track6PlanRank, track6GuidePlan, track6GuidePlanKey, track6GuidePicks, copyTrack6Guide, track6ComboPlans, track6ComboNames, track6ComboSelected, track6ComboPicks, track6ComboLabel, track6ComboStat, track6ComboCum, copyTrack6Combo, wave2color, wave2colorLoading, wave2colorView, loadWave2color, wave2colorRecordsReversed, wave2colorRows, wave2colorColorByMonth, copyWave2colorNums, track6ColorStrategy, track6Ai, track6AiLoading, track6AiError, track6ColorSeq, track6ColorByMonth, runTrack6Ai
     };
   }
 }).mount('#app');
