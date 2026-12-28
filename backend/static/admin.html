@@ -5009,6 +5009,111 @@ table.data tr.warn td{background:var(--warnbg)}
         </div>
       </template>
 
+      <template v-if="cur==='/track6'">
+        <div class="topbar"><h2>6组跟踪 · 号码投票 + 下单方案</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
+
+        <div class="card">
+          <div class="card-title">📊 6组命中统计（{{ track6.start_date }} ~ {{ track6.end_date }} · 已开 {{ track6.total_periods }} 期）
+            <button class="btn btn-sm" @click="loadTrack6()" style="float:right;padding:3px 10px;font-size:12px">🔄 刷新</button>
+          </div>
+          <div class="table-scroll" style="margin-top:8px">
+            <table class="data">
+              <thead><tr><th>组</th><th>命中/期数</th><th>命中率</th></tr></thead>
+              <tbody>
+                <tr v-for="g in track6.group_stats" :key="g.name">
+                  <td style="font-weight:600">{{ g.name }}</td>
+                  <td>{{ g.hits }}/{{ g.total }}</td>
+                  <td :style="'color:'+(g.hit_rate>=40?'#16a34a':'#dc2626')+';font-weight:700'">{{ g.hit_rate }}%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">🎯 下单方案（按总盈亏降序 · 每号1元标准化）</div>
+          <div class="table-scroll">
+            <table class="data">
+              <thead><tr><th>方案</th><th>命中/期数</th><th>命中率</th><th>平均买号</th><th>总盈亏</th><th>ROI</th></tr></thead>
+              <tbody>
+                <tr v-for="(p,i) in track6.plans" :key="p.key" :style="i===0?'background:#eef4fb;font-weight:700':''">
+                  <td>{{ p.name }}<span v-if="i===0" style="color:#dc2626"> 👑</span><span v-if="p.key===track6BestRoiKey" style="color:#16a34a"> · ROI最优</span></td>
+                  <td>{{ p.hits }}/{{ p.total }}</td>
+                  <td>{{ p.hit_rate }}%</td>
+                  <td>{{ p.avg_nums }}</td>
+                  <td :style="'color:'+(p.profit>=0?'#16a34a':'#dc2626')">{{ p.profit>=0?'+':'' }}{{ p.profit }}</td>
+                  <td :style="'color:'+(p.roi>=0?'#16a34a':'#dc2626')">{{ p.roi }}%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="font-size:11px;color:#b8b0a0;margin-top:6px">⚠️ 样本内回测 · 47赔率&lt;49号结构负期望 · 仅作参考，勿当稳赚</div>
+        </div>
+
+        <div class="card" v-if="track6Latest">
+          <div class="card-title">🗳️ 当天号码梳理（{{ track6Latest.date }} {{ track6Latest.period }}）<span v-if="track6Latest.pending" style="color:#dc2626">待开奖</span><span v-else style="color:#16a34a">已开 {{ pad(track6Latest.open_num) }}</span></div>
+          <div style="font-size:12px;color:var(--ink2);margin-bottom:8px">6 来源各自预测号码（生肖组已转号码）：</div>
+          <div v-for="name in track6.sources" :key="name" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:6px;background:#fbfaf6">
+            <div style="font-size:11px;color:var(--ink2);margin-bottom:4px">{{ name }}（{{ (track6Latest.source_nums[name]||[]).length }}号）
+              <span v-if="!track6Latest.pending" :style="'color:'+(track6Latest.source_hits[name]?'#16a34a':'#dc2626')+';font-weight:700'">{{ track6Latest.source_hits[name] ? ' ✓命中' : ' ✗未中' }}</span>
+            </div>
+            <div style="font-family:monospace;font-size:13px">
+              <template v-for="(n,i) in (track6Latest.source_nums[name]||[])" :key="n">
+                <span v-if="i>0">.</span><span :style="(!track6Latest.pending && track6Latest.open_num===n)?'background:#1890ff;color:#fff;font-weight:800;padding:1px 4px;border-radius:4px':'white-space:nowrap'">{{ pad(n) }}</span>
+              </template>
+              <span v-if="!(track6Latest.source_nums[name]||[]).length" style="color:#b8b0a0">（暂无数据）</span>
+            </div>
+          </div>
+          <div style="margin-top:10px;border-top:1px dashed var(--line);padding-top:10px">
+            <div style="font-size:12px;color:var(--ink2);margin-bottom:4px">共识号码（得票降序，≥2票标红）：</div>
+            <div style="font-family:monospace;font-size:13px;line-height:1.8">
+              <template v-for="(n,i) in track6Latest.consensus" :key="n">
+                <span v-if="i>0">.</span><span :style="track6Latest.votes[n]>=2?'color:#dc2626;font-weight:800':'color:var(--ink)'">{{ pad(n) }}<span style="font-size:10px;color:#b8b0a0">({{ track6Latest.votes[n] }})</span></span>
+              </template>
+            </div>
+            <div style="font-size:11px;color:#b8b0a0;margin-top:4px">推荐下单 = Top3 共识：<b style="color:#dc2626">{{ track6Top3.map(n=>pad(n)).join('.') }}</b>（每号1元）</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📅 按月命中（共识 Top3 下单口径）</div>
+          <div class="table-scroll">
+            <table class="data">
+              <thead><tr><th>月份</th><th>命中/期数</th><th>命中率</th><th>盈亏</th><th>ROI</th></tr></thead>
+              <tbody>
+                <tr v-for="m in track6.monthly" :key="m.month">
+                  <td>{{ m.month }}</td>
+                  <td>{{ m.hits }}/{{ m.total }}</td>
+                  <td :style="'color:'+(m.hit_rate>=13?'#16a34a':'#dc2626')">{{ m.hit_rate }}%</td>
+                  <td :style="'color:'+(m.profit>=0?'#16a34a':'#dc2626')">{{ m.profit>=0?'+':'' }}{{ m.profit }}</td>
+                  <td :style="'color:'+(m.roi>=0?'#16a34a':'#dc2626')">{{ m.roi }}%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📋 逐日明细（新→旧 · 6组命中 + 共识Top3）</div>
+          <div class="table-scroll" style="max-height:520px">
+            <table class="data">
+              <thead><tr><th style="position:sticky;top:0;background:#faf7f0">日期</th><th style="position:sticky;top:0;background:#faf7f0">期</th><th style="position:sticky;top:0;background:#faf7f0">开奖</th><th v-for="s in track6.sources" :key="s" style="position:sticky;top:0;background:#faf7f0">{{ s }}</th><th style="position:sticky;top:0;background:#faf7f0">共识Top3</th></tr></thead>
+              <tbody>
+                <tr v-for="r in track6RecordsReversed" :key="r.date">
+                  <td>{{ r.date }}</td>
+                  <td>{{ r.period }}</td>
+                  <td style="font-weight:700">{{ r.pending ? '待' : pad(r.open_num) }}</td>
+                  <td v-for="s in track6.sources" :key="s" :style="r.pending?'color:#b8b0a0':(r.source_hits[s]?'color:#16a34a;font-weight:700':'color:#dc2626')">
+                    {{ r.pending ? '—' : (r.source_hits[s] ? '✓' : '✗') }}
+                  </td>
+                  <td style="font-family:monospace;font-size:11px;color:var(--ink2)">{{ track6Top3Of(r).join('.') }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </template>
+
       <template v-if="cur==='/sizu'">
         <div class="topbar"><h2>四组汇 · 好运4组号码投票</h2><div class="user-info">{{ user.real_name || user.username }}<span class="logout-btn" @click="doLogout">退出</span></div></div>
 
@@ -7388,6 +7493,7 @@ createApp({
       else if (cur.value === '/random9-2') loadRandom92();
       else if (cur.value === '/random9-3') loadRandom93();
       else if (cur.value === '/zodiac9track') loadZodiac9Track();
+      else if (cur.value === '/track6') loadTrack6();
       else if (cur.value === '/sizu') loadSizu();
       else if (cur.value === '/hittrend') loadHitTrend();
       else if (cur.value === '/numtrack') loadNumTrack();
@@ -9973,6 +10079,39 @@ createApp({
     function toggleZodiac9Excluded() {
       zodiac9ExcludedOpen.value = !zodiac9ExcludedOpen.value;
     }
+    // 6组跟踪（大家24码/好运16码/金算三肖/澳六三连肖二/联盟六码/澳刘五码 → 号码投票 → 命中/下单方案）
+    const track6 = ref({ sources: [], group_stats: [], records: [], plans: [], monthly: [], start_date: '', end_date: '', total_periods: 0 });
+    const track6Loading = ref(false);
+    async function loadTrack6() {
+      track6Loading.value = true;
+      try {
+        track6.value = await api('GET', '/api/track6/overview');
+      } catch (e) {
+        track6.value = { sources: [], group_stats: [], records: [], plans: [], monthly: [], start_date: '', end_date: '', total_periods: 0 };
+      }
+      track6Loading.value = false;
+    }
+    // 最新有预测数据的期（跳过待采集空期）
+    const track6Latest = computed(() => {
+      const recs = track6.value.records || [];
+      for (let i = recs.length - 1; i >= 0; i--) {
+        if ((recs[i].consensus || []).length) return recs[i];
+      }
+      return recs.length ? recs[recs.length - 1] : null;
+    });
+    const track6Top3 = computed(() => track6Latest.value ? (track6Latest.value.consensus || []).slice(0, 3) : []);
+    const track6RecordsReversed = computed(() => [...(track6.value.records || [])].reverse());
+    const track6BestRoiKey = computed(() => {
+      const plans = track6.value.plans || [];
+      if (!plans.length) return '';
+      let best = plans[0];
+      for (const p of plans) if (p.roi > best.roi) best = p;
+      return best.key;
+    });
+    function track6Top3Of(r) {
+      if (!r || !r.consensus) return [];
+      return r.consensus.slice(0, 3).map(n => pad(n));
+    }
 
     return {
       token, user, role, menus, cur, loginForm, logging, isAdmin, canOperate,
@@ -9996,7 +10135,8 @@ createApp({
       matchOne, removeRecord, doRemoveRecord, batchMatch, batchMatchAll, toggleAll, openAdd, saveAdd, openDetail, isWarnDim,
       openCycleAdd, openCycleEdit, saveCycle, removeCycle, openHistory, openDimTime, rebuildStats, saveOffset,
       openUserAdd, openUserEdit, saveUser, loadRoleMenus, saveRoleMenus,
-      zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText, zodiac9Open, toggleZodiac9Record, zodiac9ExcludedOpen, toggleZodiac9Excluded
+      zodiac9Track, zodiac9TrackLoading, loadZodiac9Track, zodiac9SignalText, zodiac9Open, toggleZodiac9Record, zodiac9ExcludedOpen, toggleZodiac9Excluded,
+      track6, track6Loading, loadTrack6, track6Latest, track6Top3, track6RecordsReversed, track6BestRoiKey, track6Top3Of
     };
   }
 }).mount('#app');

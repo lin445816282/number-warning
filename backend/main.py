@@ -7368,6 +7368,188 @@ def sizu_vote(user=Header(None, alias="authorization")):
     return _compute_sizu_vote()
 
 
+# ── 6组跟踪（大家24码/好运16码/金算三肖/澳六三连肖二/联盟六码/澳刘五码 → 号码投票 → 命中/下单方案）──
+TRACK6_SOURCES = [
+    {"name": "大家24码", "table": "multi_group_summary", "col": "dajia_codes24", "kind": "codes"},
+    {"name": "好运16码", "table": "multi_group_summary", "col": "haoyun_codes16", "kind": "codes"},
+    {"name": "金算三肖", "table": "multi_group_summary2", "col": "jinsuan_zodiac3", "kind": "zodiac"},
+    {"name": "澳六三连肖二", "table": "multi_group_summary3", "col": "aoliu6_sanlian2", "kind": "zodiac"},
+    {"name": "联盟六码", "table": "multi_group_summary3", "col": "lianmeng_codes6", "kind": "codes"},
+    {"name": "澳刘五码", "table": "multi_group_summary3", "col": "aoliu_codes5", "kind": "codes"},
+]
+
+
+def _track6_expand(kind, value):
+    """6组跟踪：字段原始值转号码列表。codes=点号分隔号码；zodiac=中文生肖→号码。"""
+    if value is None:
+        return []
+    if kind == "zodiac":
+        nums = []
+        for z in _parse_zodiacs(value):
+            nums.extend(DEFAULT_ZODIAC.get(z, []))
+        return sorted(set(nums))
+    return sorted([n for n in _parse_codes(value) if 1 <= n <= 49])
+
+
+def _compute_track6_vote():
+    """6组跟踪：6 来源（4号码+2生肖）→ 号码投票 → 每组命中 + 共识下单方案 → 按月聚合。
+    盈亏口径：每号 1 元标准化，命中赚 47−N、未中亏 N（N=买号数）。纯只读回测。"""
+    db = get_db()
+    tables = {
+        "multi_group_summary": {r["draw_date"]: r for r in db.execute("SELECT * FROM multi_group_summary").fetchall()},
+        "multi_group_summary2": {r["draw_date"]: r for r in db.execute("SELECT * FROM multi_group_summary2").fetchall()},
+        "multi_group_summary3": {r["draw_date"]: r for r in db.execute("SELECT * FROM multi_group_summary3").fetchall()},
+    }
+    opens = {}
+    for r in db.execute("SELECT record_date, source_number FROM number_knowledge_record WHERE status=1").fetchall():
+        sn = r["source_number"]
+        if sn is not None and str(sn).strip() != "":
+            opens[r["record_date"]] = int(sn)
+    db.close()
+
+    all_dates = sorted(set().union(*[set(t.keys()) for t in tables.values()]))
+
+    records = []
+    for d in all_dates:
+        votes = {n: 0 for n in range(1, 50)}
+        source_nums = {}
+        source_hits = {}
+        period = ""
+        for src in TRACK6_SOURCES:
+            row = tables[src["table"]].get(d)
+            if row is None:
+                source_nums[src["name"]] = []
+                continue
+            if not period and "period" in row.keys():
+                period = row["period"] or ""
+            nums = _track6_expand(src["kind"], row[src["col"]])
+            source_nums[src["name"]] = nums
+            for n in nums:
+                votes[n] += 1
+        open_num = opens.get(d)
+        if open_num is not None:
+            for src in TRACK6_SOURCES:
+                source_hits[src["name"]] = open_num in source_nums.get(src["name"], [])
+        ranked = sorted(range(1, 50), key=lambda n: (-votes[n], n))
+        consensus = [n for n in ranked if votes[n] > 0]
+        records.append({
+            "date": d, "period": period,
+            "open_num": open_num, "pending": open_num is None,
+            "source_nums": source_nums, "source_hits": source_hits,
+            "votes": votes, "consensus": consensus,
+            "top1": ranked[0], "top1_votes": votes[ranked[0]],
+        })
+
+    # 每组独立命中统计（该组当天有预测且已开奖才计入）
+    group_stats = []
+    for src in TRACK6_SOURCES:
+        name = src["name"]
+        hits = total = 0
+        for r in records:
+            if r["open_num"] is None:
+                continue
+            if r["source_nums"].get(name):
+                total += 1
+                if r["open_num"] in r["source_nums"][name]:
+                    hits += 1
+        group_stats.append({
+            "name": name,
+            "hits": hits, "total": total,
+            "hit_rate": round(hits / total * 100, 1) if total else 0,
+        })
+
+    def top_pick(n):
+        return lambda v: sorted(range(1, 50), key=lambda x: (-v[x], x))[:n]
+
+    def ge_pick(n):
+        return lambda v: [x for x in range(1, 50) if v[x] >= n]
+
+    PLANS = [
+        ("top1", "Top1号", top_pick(1)),
+        ("top2", "Top2号", top_pick(2)),
+        ("top3", "Top3号", top_pick(3)),
+        ("top5", "Top5号", top_pick(5)),
+        ("ge2", "≥2票", ge_pick(2)),
+        ("ge3", "≥3票", ge_pick(3)),
+    ]
+
+    def analyze(fn):
+        hits = total = 0
+        profit = 0.0
+        total_bet = 0
+        for r in records:
+            if r["open_num"] is None:
+                continue
+            picks = fn(r["votes"])
+            if not picks:
+                continue
+            N = len(picks)
+            hit = r["open_num"] in picks
+            p = (47 - N) if hit else -N
+            total += 1
+            total_bet += N
+            profit += p
+            if hit:
+                hits += 1
+        return {
+            "hits": hits, "total": total,
+            "hit_rate": round(hits / total * 100, 1) if total else 0,
+            "profit": round(profit, 2),
+            "roi": round(profit / total_bet * 100, 2) if total_bet else 0,
+            "total_bet": total_bet,
+            "avg_nums": round(total_bet / total, 1) if total else 0,
+        }
+
+    plans = []
+    for key, name, fn in PLANS:
+        a = analyze(fn)
+        plans.append({"key": key, "name": name, **a})
+    plans.sort(key=lambda p: -p["profit"])
+
+    # 按月聚合（共识 top3 下单口径）
+    monthly = {}
+    for r in records:
+        if r["open_num"] is None:
+            continue
+        picks = top_pick(3)(r["votes"])
+        if not picks:
+            continue
+        N = len(picks)
+        hit = r["open_num"] in picks
+        p = (47 - N) if hit else -N
+        m = r["date"][:7]
+        b = monthly.setdefault(m, {"hits": 0, "total": 0, "profit": 0.0, "bet": 0})
+        b["total"] += 1
+        b["bet"] += N
+        b["profit"] += p
+        if hit:
+            b["hits"] += 1
+    monthly_out = [{
+        "month": k, "hits": b["hits"], "total": b["total"],
+        "hit_rate": round(b["hits"] / b["total"] * 100, 1) if b["total"] else 0,
+        "profit": round(b["profit"], 2),
+        "roi": round(b["profit"] / b["bet"] * 100, 2) if b["bet"] else 0,
+    } for k, b in sorted(monthly.items())]
+
+    return {
+        "sources": [s["name"] for s in TRACK6_SOURCES],
+        "start_date": all_dates[0] if all_dates else "",
+        "end_date": all_dates[-1] if all_dates else "",
+        "total_periods": sum(1 for r in records if r["open_num"] is not None),
+        "group_stats": group_stats,
+        "records": records,
+        "plans": plans,
+        "monthly": monthly_out,
+    }
+
+
+@app.get("/api/track6/overview")
+def track6_overview(user=Header(None, alias="authorization")):
+    """6组跟踪：6 来源号码投票 → 每组命中 + 共识下单方案 → 按月聚合。"""
+    require_user(user)
+    return _compute_track6_vote()
+
+
 # ── 四组汇 ROI 前5 方案 真实下单台账（每方案独立本金 3000，每号5元47倍）──
 SIZU_ORDER_PER = 5.0          # 每号下注金额（元）
 SIZU_ORDER_CAPITAL = 3000.0   # 每方案独立初始本金
